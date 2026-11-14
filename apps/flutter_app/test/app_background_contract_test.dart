@@ -96,18 +96,19 @@ void main() {
 
     final techColors = File('lib/app_colors.dart').readAsStringSync();
     for (final token in [
-      'borderActive = Color(0xFF00E5FF)',
+      'borderActive = brandBlue',
+      'brandBlue = Color(0xFF2E6FF2)',
       'statusBlue   = Color(0xFF3399FF)',
       'statusGreen  = Color(0xFF00FF66)',
       'thickness: 22',
       'blur: 16',
-      'glassColor: Color(0x1A00E5FF)',
+      'glassColor: Color(0x1A123A8C)',
       'thickness: 14',
       'blur: 8',
-      'glassColor: Color(0x0F00E5FF)',
+      'glassColor: Color(0x0F123A8C)',
       'thickness: 10',
       'blur: 4',
-      'glassColor: Color(0x0A00E5FF)',
+      'glassColor: Color(0x0A123A8C)',
     ]) {
       expect(techColors, contains(token), reason: token);
     }
