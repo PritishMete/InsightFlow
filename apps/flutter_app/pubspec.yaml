@@ -36,7 +36,7 @@ dependencies:
   firebase_core: ^4.15.0
   firebase_auth: ^6.7.0
   supabase_flutter: ^2.10.3
-  flutter_secure_storage: ^11.2.0
+  flutter_secure_storage: ^10.3.4
   country_codes_plus: 5.2.1
 
   cupertino_icons: ^1.0.8
