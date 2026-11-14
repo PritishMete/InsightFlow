@@ -22,7 +22,9 @@ void main() {
     expect(button, contains('authenticationEvents'));
     expect(button, contains('onAuthenticated(event.user)'));
     expect(signIn, isNot(contains('GoogleWebSignInButton(')));
-    expect(signIn, contains('Microsoft'));
+    expect(signIn, contains('Continue with Google'));
+    expect(signIn, contains('onTap: _signInWithGoogle'));
+    expect(signIn, isNot(contains('Microsoft')));
   });
 
   test('native Google path still uses authenticate and account completion', () {
