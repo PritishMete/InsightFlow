@@ -2,7 +2,7 @@ name: Flutter Detail Analysis CI
 
 on:
   push:
-    branches: [flutter-detail-analysis]
+    branches: [insightflow]
     paths:
       - 'apps/flutter_app/**'
       - '.github/workflows/flutter-detail-analysis-ci.yml'

@@ -2,7 +2,7 @@ name: Build and publish InsightFlow Flutter web
 
 on:
   push:
-    branches: [main]
+    branches: [insightflow]
     paths:
       - 'apps/flutter_app/**'
       - '.github/workflows/flutter-web-pages.yml'

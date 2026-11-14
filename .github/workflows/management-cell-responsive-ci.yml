@@ -3,13 +3,13 @@ name: Management Cell Responsive UI CI
 on:
   push:
     branches:
-      - main
+      - insightflow
     paths:
       - 'apps/flutter_app/**'
       - '.github/workflows/management-cell-responsive-ci.yml'
   pull_request:
     branches:
-      - main
+      - insightflow
     paths:
       - 'apps/flutter_app/**'
       - '.github/workflows/management-cell-responsive-ci.yml'
