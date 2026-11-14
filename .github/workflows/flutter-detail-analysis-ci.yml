@@ -6,11 +6,13 @@ on:
     paths:
       - 'apps/flutter_app/**'
       - '.github/workflows/flutter-detail-analysis-ci.yml'
+      - '.github/workflows/flutter-web-pages.yml'
   pull_request:
     branches: [insightflow]
     paths:
       - 'apps/flutter_app/**'
       - '.github/workflows/flutter-detail-analysis-ci.yml'
+      - '.github/workflows/flutter-web-pages.yml'
   workflow_dispatch:
 
 jobs:
