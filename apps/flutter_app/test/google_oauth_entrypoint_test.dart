@@ -31,4 +31,17 @@ void main() {
     expect(source, contains("error == 'access_denied'"));
     expect(source, contains('Google sign-in was cancelled.'));
   });
+
+  test('production app entrypoint delegates to the Supabase onboarding AuthGate', () {
+    final main = File('lib/main.dart').readAsStringSync();
+    final gate = File('lib/features/auth/auth_gate.dart').readAsStringSync();
+
+    expect(main, contains("import 'features/auth/auth_gate.dart';"));
+    expect(main, contains('home: const AuthGate()'));
+    expect(main, isNot(contains('class AuthGate extends StatefulWidget')));
+    expect(main, isNot(contains("import 'features/auth/auth_screen.dart';")));
+    expect(gate, contains('StreamBuilder<AuthState>'));
+    expect(gate, contains('return const SignInScreen();'));
+  });
+
 }
