@@ -72,7 +72,7 @@ jobs:
           INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID: ${{ vars.INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID }}
         run: |
           set -euo pipefail
-          clean_env() { printf '%s' "${!1:-}" | tr -d '\\r\\n'; }
+          clean_env() { printf '%s' "${!1:-}" | tr -d '\r\n'; }
           build_args=(
             build web --release --no-wasm-dry-run --base-href "/"
             --dart-define "INSIGHTFLOW_WORKSPACE_ID=$(clean_env INSIGHTFLOW_WORKSPACE_ID)"
