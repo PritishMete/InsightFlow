@@ -24,22 +24,23 @@ class InsightFlowSupabaseConfig {
 /// SharedPreferences before removing the legacy copy. This keeps existing
 /// users signed in while moving refresh tokens out of plain preferences.
 class _SecureSupabaseSessionStorage extends LocalStorage {
-  _SecureSupabaseSessionStorage()
+  _SecureSupabaseSessionStorage({required this.persistSessionKey})
       : _legacy = SharedPreferencesLocalStorage(
-          persistSessionKey: supabasePersistSessionKey,
+          persistSessionKey: persistSessionKey,
         );
 
   static const FlutterSecureStorage _secure = FlutterSecureStorage();
+  final String persistSessionKey;
   final SharedPreferencesLocalStorage _legacy;
 
   @override
   Future<void> initialize() async {
     await _legacy.initialize();
-    final current = await _secure.read(key: supabasePersistSessionKey);
+    final current = await _secure.read(key: persistSessionKey);
     if (current == null || current.isEmpty) {
       final legacy = await _legacy.accessToken();
       if (legacy != null && legacy.isNotEmpty) {
-        await _secure.write(key: supabasePersistSessionKey, value: legacy);
+        await _secure.write(key: persistSessionKey, value: legacy);
         await _legacy.removePersistedSession();
       }
     } else {
@@ -50,22 +51,22 @@ class _SecureSupabaseSessionStorage extends LocalStorage {
 
   @override
   Future<String?> accessToken() =>
-      _secure.read(key: supabasePersistSessionKey);
+      _secure.read(key: persistSessionKey);
 
   @override
   Future<bool> hasAccessToken() =>
-      _secure.containsKey(key: supabasePersistSessionKey);
+      _secure.containsKey(key: persistSessionKey);
 
   @override
   Future<void> persistSession(String persistSessionString) =>
       _secure.write(
-        key: supabasePersistSessionKey,
+        key: persistSessionKey,
         value: persistSessionString,
       );
 
   @override
   Future<void> removePersistedSession() async {
-    await _secure.delete(key: supabasePersistSessionKey);
+    await _secure.delete(key: persistSessionKey);
     await _legacy.removePersistedSession();
   }
 }
@@ -127,7 +128,10 @@ class InsightFlowSupabaseAuthService {
   /// Concurrent logins on other devices are controlled by the Supabase Auth
   /// project setting "Single session per user", which must remain disabled
   /// for multi-device use.
-  static final _nativeSessionStorage = _SecureSupabaseSessionStorage();
+  static final _nativeSessionStorage = _SecureSupabaseSessionStorage(
+    persistSessionKey:
+        'sb-${Uri.parse(InsightFlowSupabaseConfig.url).host.split('.').first}-auth-token',
+  );
   static final _nativePkceStorage = _SecurePkceStorage();
 
   /// Browser/Excel clients stay in their own browser profile storage. Native
