@@ -47,8 +47,8 @@ jobs:
       - name: Validate production web build configuration
         shell: bash
         env:
-          INSIGHTFLOW_SUPABASE_URL: ${{ secrets.INSIGHTFLOW_SUPABASE_URL }}
-          INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY }}
+          INSIGHTFLOW_SUPABASE_URL: https://zfdgwnipdyrpbardqoql.supabase.co
+          INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY: sb_publishable_j6JU1CkhgB-WlJ3s3QK4gQ_cBY-APBU
           INSIGHTFLOW_BACKEND_URL: https://data-analysis-oajs.onrender.com
         run: |
           set -euo pipefail
