@@ -22,7 +22,15 @@ class InsightFlowSupabaseAuthService {
   InsightFlowSupabaseAuthService._();
 
   static SupabaseClient get client => Supabase.instance.client;
-  static bool get isInitialized => Supabase.instance.isInitialized;
+  static bool get isInitialized {
+    try {
+      return Supabase.instance.isInitialized;
+    } catch (_) {
+      // Widgets and tests can safely resolve a signed-out state before the
+      // Supabase SDK has been initialized by application startup.
+      return false;
+    }
+  }
 
   /// Persists and refreshes this device's session independently.
   ///
