@@ -6,6 +6,11 @@ on:
     paths:
       - 'apps/flutter_app/**'
       - '.github/workflows/flutter-detail-analysis-ci.yml'
+  pull_request:
+    branches: [insightflow]
+    paths:
+      - 'apps/flutter_app/**'
+      - '.github/workflows/flutter-detail-analysis-ci.yml'
   workflow_dispatch:
 
 jobs:
@@ -28,6 +33,14 @@ jobs:
 
       - name: Flutter pub get
         run: flutter pub get
+
+      - name: Upload resolved Flutter lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: insightflow-resolved-pubspec-lock-${{ github.run_id }}
+          path: apps/flutter_app/pubspec.lock
+          if-no-files-found: error
+          retention-days: 1
 
       - name: Verify Python frontend source contracts
         working-directory: .
