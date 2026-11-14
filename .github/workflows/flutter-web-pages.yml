@@ -113,10 +113,10 @@ jobs:
           assert_file "Flutter bootstrap" build/web/flutter_bootstrap.js
           assert_file "compiled Dart bundle" build/web/main.dart.js
           assert_text "exact source commit marker" "${GITHUB_SHA}" build/web/index.html
-          if grep -R -Fq -- "Google sign-in" build/web; then
+          if grep -R -Fq -- "Continue with Google" build/web; then
             echo "PASS: compiled Google authentication entry point (build/web)"
           else
-            echo "FAIL: compiled Google authentication entry point (build/web); expected Google auth diagnostic text"
+            echo "FAIL: compiled Google authentication entry point (build/web); expected Continue with Google button label"
             find build/web -maxdepth 2 -type f -print | sort | head -n 40
             exit 1
           fi
