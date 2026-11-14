@@ -1,6 +1,6 @@
 # InsightFlow multi-device session policy
 
-InsightFlow uses Supabase Auth as its identity authority. Each installation, browser profile, and Office Add-in host maintains its own secure Supabase session and refresh-token lifecycle. Sessions are not copied between applications.
+InsightFlow uses Supabase Auth as its identity authority. Native Flutter installations store the Supabase session and PKCE code verifiers in operating-system secure storage. On first startup after this release, the app migrates the existing session and pending PKCE verifier from the previous SharedPreferences storage before deleting the legacy copy. Web and Excel task-pane sessions remain in their own browser profile storage. Sessions are never copied between applications.
 
 ## Required hosted Supabase setting
 
@@ -20,6 +20,7 @@ The account security screen exposes three explicit actions:
 - **Sign out on this device** uses Supabase `local` scope and ends only this app installation's session.
 - **End other sessions** uses Supabase `others` scope and keeps the current session active.
 - **Sign out everywhere** uses Supabase `global` scope and revokes all refresh sessions for the account.
+- **Switch account on this device** uses Supabase `local` scope, then returns to the sign-in screen. Other app/device sessions stay active.
 
 The scopes are always passed explicitly. This avoids relying on different SDK defaults across JavaScript and Flutter clients.
 
@@ -46,4 +47,4 @@ Supabase access tokens are signed JWTs. Revoking a session invalidates its refre
 6. Use **Sign out everywhere**; confirm all clients are required to authenticate again after any already-issued access token expires.
 7. Repeat with separate browser profiles to distinguish cross-device sessions from tabs sharing one browser session.
 
-The automated Flutter contract test verifies PKCE configuration and the three configured logout scopes. The hosted Supabase setting and real cross-device behavior must still be verified in the actual project.
+The automated Flutter contract tests verify PKCE configuration, native secure-storage wiring, the three logout scopes, and the account-switch control. The first-start storage migration, hosted Supabase setting, and real cross-device behavior must still be verified on physical Windows/mobile devices and in the actual project.
