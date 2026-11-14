@@ -235,6 +235,33 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
     }
   }
 
+  Future<void> _switchAccountOnThisDevice() async {
+    if (_busy ||
+        !await _confirmSessionAction(
+          title: 'Switch account on this device?',
+          message:
+              'This signs out only this app or browser profile. Other devices stay signed in. The next person can sign in with their own InsightFlow account.',
+          confirmLabel: 'Switch account',
+        )) {
+      return;
+    }
+
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      await InsightFlowSupabaseAuthService.signOutCurrentDevice();
+    } catch (_) {
+      _setMessage(
+        'This device could not be signed out. Please try again.',
+        error: true,
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _signOutEverywhere() async {
     if (_busy ||
         !await _confirmSessionAction(
@@ -394,8 +421,9 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
         const SizedBox(height: 22),
         const AuthGlassFieldLabel('Sessions & devices'),
         Text(
-          'Each InsightFlow app or browser profile keeps its own secure session. '
-          'You can end other sessions or sign out on every device.',
+          'Native app sessions use device secure storage. Web and Excel task pane '
+          'sessions remain in their own browser profiles. Switching accounts '
+          'signs out only the current app or profile.',
           style: TextStyle(
             color: TechColors.textMuted,
             fontSize: 10,
@@ -414,6 +442,10 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
             'End other sessions',
             style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
           ),
+        ),
+        TextButton(
+          onPressed: _busy ? null : _switchAccountOnThisDevice,
+          child: const Text('Switch account on this device'),
         ),
         TextButton(
           onPressed: _busy ? null : _signOutEverywhere,

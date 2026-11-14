@@ -154,6 +154,7 @@ void main() {
     expect(find.text('Save profile'), findsOneWidget);
     expect(find.text('Change password'), findsOneWidget);
     expect(find.text('Delete account'), findsOneWidget);
+    expect(find.text('Switch account on this device'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

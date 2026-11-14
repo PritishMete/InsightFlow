@@ -10,11 +10,21 @@ The current production authentication path uses Supabase Auth directly in each c
 
 - Flutter Web, mobile, and desktop use the configured Supabase Auth client.
 - The Flutter client persists and refreshes its own session.
+- Native Flutter clients use operating-system secure storage for the Supabase session and PKCE verifier. A one-time migration preserves the existing SharedPreferences session and any pending PKCE callback.
+- Flutter Web and Excel's Office task pane retain separate browser-profile storage; no refresh token is copied from the website into the Office host.
 - Browser and native clients use Authorization Code with PKCE.
-- Local sign-out, sign out other sessions, and global sign-out are explicit Supabase scopes.
+- Local sign-out, sign out other sessions, and global sign-out are explicit Supabase scopes; account switching is an explicit local sign-out.
 - FastAPI verifies Supabase access tokens and applies the existing organization, branch, role, and dataset authorization model.
 
-This provides a shared account system and flexible multi-device sessions. It does **not** by itself provide silent cross-application SSO: an Excel WebView, an independent browser profile, and a native app do not automatically share each other's local token storage.
+This provides a shared account system and flexible multi-device sessions. It does **not** provide silent cross-application SSO: an Excel WebView, an independent browser profile, and a native app do not automatically share each other's local token storage. The account-switch control helps protect a shared device, but it cannot identify the person physically using a machine or replace separate operating-system user profiles.
+
+## Current implementation boundary
+
+The repository does not currently include the native Windows runner/manifest or mobile redirect registrations needed to complete and validate native OAuth callbacks. The shared Flutter configuration still points to the hosted web callback by default. Do not substitute a guessed custom URI: each Windows, Android, and iOS callback must be registered in the Supabase redirect allow list and in the corresponding platform manifest/runner.
+
+The Excel task pane currently uses the Supabase session held by its own browser profile. Microsoft Nested App Authentication (NAA) is not wired in this repository: an Entra application client ID, a matching Office add-in manifest, and an explicit Microsoft-to-Supabase identity-linking policy are required. A Microsoft work/school token is never an InsightFlow Supabase access token and must not be sent to the FastAPI API as one.
+
+Consequently, the verified implementation is **shared Supabase identity, PKCE, secure native session persistence, and per-device session controls**. Do not describe it as complete silent Web-to-Excel-to-Windows SSO yet.
 
 ## Target architecture for full SSO
 

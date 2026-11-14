@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class InsightFlowSupabaseConfig {
   static const url = String.fromEnvironment('INSIGHTFLOW_SUPABASE_URL');
@@ -15,6 +16,114 @@ class InsightFlowSupabaseConfig {
   );
 
   static bool get isConfigured => url.isNotEmpty && publishableKey.isNotEmpty;
+}
+
+/// Native session storage backed by the operating system's secure store.
+///
+/// The first initialization migrates the previous Supabase session from
+/// SharedPreferences before removing the legacy copy. This keeps existing
+/// users signed in while moving refresh tokens out of plain preferences.
+class _SecureSupabaseSessionStorage extends LocalStorage {
+  _SecureSupabaseSessionStorage({required this.persistSessionKey})
+      : _legacy = SharedPreferencesLocalStorage(
+          persistSessionKey: persistSessionKey,
+        );
+
+  static const FlutterSecureStorage _secure = FlutterSecureStorage();
+  final String persistSessionKey;
+  final SharedPreferencesLocalStorage _legacy;
+
+  @override
+  Future<void> initialize() async {
+    await _legacy.initialize();
+    final current = await _secure.read(key: persistSessionKey);
+    if (current == null || current.isEmpty) {
+      final legacy = await _legacy.accessToken();
+      if (legacy != null && legacy.isNotEmpty) {
+        await _secure.write(key: persistSessionKey, value: legacy);
+        await _legacy.removePersistedSession();
+      }
+    } else {
+      // Remove any stale duplicate after secure storage is confirmed present.
+      await _legacy.removePersistedSession();
+    }
+  }
+
+  @override
+  Future<String?> accessToken() =>
+      _secure.read(key: persistSessionKey);
+
+  @override
+  Future<bool> hasAccessToken() =>
+      _secure.containsKey(key: persistSessionKey);
+
+  @override
+  Future<void> persistSession(String persistSessionString) =>
+      _secure.write(
+        key: persistSessionKey,
+        value: persistSessionString,
+      );
+
+  @override
+  Future<void> removePersistedSession() async {
+    await _secure.delete(key: persistSessionKey);
+    await _legacy.removePersistedSession();
+  }
+}
+
+/// Stores PKCE code verifiers in secure storage on native platforms, migrating
+/// outstanding verifiers from SharedPreferences so in-flight OAuth callbacks
+/// are not broken by the storage upgrade.
+class _LegacyPkceStorage extends GotrueAsyncStorage {
+  Future<SharedPreferences> get _preferences =>
+      SharedPreferences.getInstance();
+
+  @override
+  Future<String?> getItem({required String key}) async =>
+      (await _preferences).getString(key);
+
+  @override
+  Future<void> setItem({required String key, required String value}) async {
+    await (await _preferences).setString(key, value);
+  }
+
+  @override
+  Future<void> removeItem({required String key}) async {
+    await (await _preferences).remove(key);
+  }
+}
+
+class _SecurePkceStorage extends GotrueAsyncStorage {
+  static const FlutterSecureStorage _secure = FlutterSecureStorage();
+  final _LegacyPkceStorage _legacy = _LegacyPkceStorage();
+
+  String _secureKey(String key) => 'insightflow.pkce.$key';
+
+  @override
+  Future<String?> getItem({required String key}) async {
+    final secureKey = _secureKey(key);
+    final current = await _secure.read(key: secureKey);
+    if (current != null) return current;
+
+    final legacy = await _legacy.getItem(key: key);
+    if (legacy != null) {
+      await _secure.write(key: secureKey, value: legacy);
+      await _legacy.removeItem(key: key);
+    }
+    return legacy;
+  }
+
+  @override
+  Future<void> setItem({required String key, required String value}) async {
+    await _secure.write(key: _secureKey(key), value: value);
+    await _legacy.removeItem(key: key);
+  }
+
+  @override
+  Future<void> removeItem({required String key}) async {
+    await _secure.delete(key: _secureKey(key));
+    await _legacy.removeItem(key: key);
+  }
 }
 
 class InsightFlowSupabaseAuthService {
@@ -37,8 +146,18 @@ class InsightFlowSupabaseAuthService {
   /// Concurrent logins on other devices are controlled by the Supabase Auth
   /// project setting "Single session per user", which must remain disabled
   /// for multi-device use.
+  static final _nativeSessionStorage = _SecureSupabaseSessionStorage(
+    persistSessionKey:
+        'sb-${Uri.parse(InsightFlowSupabaseConfig.url).host.split('.').first}-auth-token',
+  );
+  static final _nativePkceStorage = _SecurePkceStorage();
+
+  /// Browser/Excel clients stay in their own browser profile storage. Native
+  /// clients persist Supabase sessions and PKCE verifiers in OS secure storage.
   static FlutterAuthClientOptions get authOptions =>
       FlutterAuthClientOptions(
+        localStorage: kIsWeb ? null : _nativeSessionStorage,
+        pkceAsyncStorage: kIsWeb ? null : _nativePkceStorage,
         authFlowType: AuthFlowType.pkce,
         detectSessionInUri: true,
         persistSession: true,

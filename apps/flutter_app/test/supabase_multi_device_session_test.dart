@@ -12,6 +12,10 @@ void main() {
       expect(options.autoRefreshToken, isTrue);
       expect(options.authFlowType, AuthFlowType.pkce);
       expect(options.detectSessionInUri, isTrue);
+      expect(options.localStorage, isNotNull,
+          reason: 'Native sessions must use operating-system secure storage.');
+      expect(options.pkceAsyncStorage, isNotNull,
+          reason: 'Native PKCE verifiers must use operating-system secure storage.');
     });
 
     test('local sign-out only ends this installation', () {
