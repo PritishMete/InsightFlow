@@ -5,18 +5,14 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/core/auth/authenticated_http.dart';
 
 void main() {
-  test('company registrant routes to ManagementShell, not legacy management', () {
+  test('company registration returns to AuthGate after backend-confirmed completion', () {
     final source = File(
       'lib/features/auth/company_registration_screen.dart',
     ).readAsStringSync();
 
-    expect(source, contains("import 'management_shell.dart';"));
-    expect(
-      source,
-      contains(
-        "MaterialPageRoute(builder: (_) => const ManagementShell())",
-      ),
-    );
+    expect(source, contains('final Future<void> Function() onCompleted;'));
+    expect(source, contains('await widget.onCompleted();'));
+    expect(source, isNot(contains('Navigator.push')));
     expect(source, isNot(contains('AuthorizationManagementScreen()')));
   });
 
