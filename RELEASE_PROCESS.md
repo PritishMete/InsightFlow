@@ -19,12 +19,9 @@ historical merge.
 
 ## Required validation before a release
 
-1. Push the intended changes to `main`.
-2. Wait for **InsightFlow Backend CI**, including the disposable PostgreSQL
-   migration/startup tests, the backend security regression suite, and Flutter
-   validation, to finish successfully on the exact commit.
-3. Confirm the PostgreSQL dataset-security integration workflow passes on that
-   commit. It tests grant revocation, concurrent approval, and transactional
+1. Push backend changes to `main` and Flutter changes to `insightflow`.
+2. Wait for **InsightFlow Backend CI**, **Management Cell Validation**, and the PostgreSQL security integration workflow to pass on the exact `main` commit.
+3. Wait for Flutter Detail Analysis CI, Management Cell Responsive UI CI, and the Flutter Pages build workflow to pass on the exact `insightflow` commit. It tests grant revocation, concurrent approval, and transactional
    publication without using production data.
 4. Review the complete diff and confirm that Managers can submit only with an
    active branch-specific grant. Only a Branch Head assigned to that same branch

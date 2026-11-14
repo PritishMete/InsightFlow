@@ -172,7 +172,7 @@ These are analytical/modeling candidates and should still be validated against t
 
 ## Repository Layout
 
-The repository is a monorepo. Application source code belongs on `main`; `gh-pages` is reserved for the generated Flutter Web publication output.
+The repository is a monorepo. Application source is split across two maintained branches: `main` owns Python/FastAPI backend and Render deployment files; `insightflow` owns Flutter application source for Web, Android and Windows. `gh-pages` is generated Flutter Web publication output only.
 
 ```text
 data_analysis/
@@ -220,11 +220,11 @@ python -m uvicorn main:app --host 127.0.0.1 --port 8000
 
 ### Branch conventions
 
-- `main` is the source of truth for maintained application code.
-- `gh-pages` contains generated static website output only. Do not edit application source there.
-- Use short-lived `feature/*`, `fix/*` or `chore/*` branches for active work, then merge completed work into `main`.
-- Do not create `backup/*` branches. Keep history in Git commits and pull requests instead.
-- Delete a development branch only after its changes are merged or explicitly discarded.
+- `main` is the source of truth for Python/FastAPI backend code and Render configuration.
+- `insightflow` is the source of truth for Flutter/Dart application code and Flutter CI. Use it to run the app locally on Windows, Android or Chrome.
+- `gh-pages` contains generated static Flutter Web output only. Never edit application source there.
+- Keep exactly these three long-lived branches. Do not create permanent feature, fix, backup or restore branches.
+- Backend changes needed by Flutter must be released through a reviewed change to `main`; the two source branches do not synchronize automatically.
 
 ## Development Workflow
 
