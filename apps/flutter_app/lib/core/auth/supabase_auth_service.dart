@@ -74,10 +74,28 @@ class _SecureSupabaseSessionStorage extends LocalStorage {
 /// Stores PKCE code verifiers in secure storage on native platforms, migrating
 /// outstanding verifiers from SharedPreferences so in-flight OAuth callbacks
 /// are not broken by the storage upgrade.
+class _LegacyPkceStorage extends GotrueAsyncStorage {
+  Future<SharedPreferences> get _preferences =>
+      SharedPreferences.getInstance();
+
+  @override
+  Future<String?> getItem({required String key}) async =>
+      (await _preferences).getString(key);
+
+  @override
+  Future<void> setItem({required String key, required String value}) async {
+    await (await _preferences).setString(key, value);
+  }
+
+  @override
+  Future<void> removeItem({required String key}) async {
+    await (await _preferences).remove(key);
+  }
+}
+
 class _SecurePkceStorage extends GotrueAsyncStorage {
   static const FlutterSecureStorage _secure = FlutterSecureStorage();
-  final SharedPreferencesGotrueAsyncStorage _legacy =
-      SharedPreferencesGotrueAsyncStorage();
+  final _LegacyPkceStorage _legacy = _LegacyPkceStorage();
 
   String _secureKey(String key) => 'insightflow.pkce.$key';
 
