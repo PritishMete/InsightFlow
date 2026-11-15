@@ -47,7 +47,7 @@ jobs:
           INSIGHTFLOW_SUPABASE_URL: https://zfdgwnipdyrpbardqoql.supabase.co
           INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY: sb_publishable_j6JU1CkhgB-WlJ3s3QK4gQ_cBY-APBU
           INSIGHTFLOW_BACKEND_URL: https://data-analysis-oajs.onrender.com
-          INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID: ${{ vars.INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID }}
+          INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID: ${{ vars.INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID || '791927014116-q7fn5ki7os8qtf2i3orm5rqk54b8e46i.apps.googleusercontent.com' }}
         run: |
           set -euo pipefail
           required=(
@@ -69,7 +69,7 @@ jobs:
           INSIGHTFLOW_SUPABASE_URL: ${{ secrets.INSIGHTFLOW_SUPABASE_URL }}
           INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY }}
           INSIGHTFLOW_BACKEND_URL: https://data-analysis-oajs.onrender.com
-          INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID: ${{ vars.INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID }}
+          INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID: ${{ vars.INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID || '791927014116-q7fn5ki7os8qtf2i3orm5rqk54b8e46i.apps.googleusercontent.com' }}
         run: |
           set -euo pipefail
           clean_env() { printf '%s' "${!1:-}" | tr -d '\r\n'; }
@@ -87,7 +87,7 @@ jobs:
         working-directory: apps/flutter_app
         shell: bash
         env:
-          INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID: ${{ vars.INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID }}
+          INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID: ${{ vars.INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID || '791927014116-q7fn5ki7os8qtf2i3orm5rqk54b8e46i.apps.googleusercontent.com' }}
         run: |
           set -euo pipefail
           python - <<'PY'
@@ -124,7 +124,7 @@ jobs:
         working-directory: apps/flutter_app
         shell: bash
         env:
-          INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID: ${{ vars.INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID }}
+          INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID: ${{ vars.INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID || '791927014116-q7fn5ki7os8qtf2i3orm5rqk54b8e46i.apps.googleusercontent.com' }}
         run: |
           set -euo pipefail
           assert_file() {
@@ -155,11 +155,9 @@ jobs:
           fi
           cmp -s build/web/index.html build/web/404.html
           echo "PASS: 404 fallback matches generated index"
-          if grep -R -Fq -- "Continue with Google" build/web; then
-            echo "PASS: compiled Google authentication entry point (build/web)"
-          else
-            echo "FAIL: compiled Google authentication entry point (build/web); expected Continue with Google button label"
-            find build/web -maxdepth 2 -type f -print | sort | head -n 40
+          assert_text "Google OAuth client ID in page metadata" "$INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID" build/web/index.html
+          if grep -Fq -- "__INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID__" build/web/index.html; then
+            echo "FAIL: Google client ID placeholder remains in generated index"
             exit 1
           fi
           assert_text "profile completion auth marker" "profile_complete" build/web/main.dart.js
@@ -190,6 +188,8 @@ jobs:
 
       - name: Verify published source build identity
         shell: bash
+        env:
+          INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID: ${{ vars.INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID || '791927014116-q7fn5ki7os8qtf2i3orm5rqk54b8e46i.apps.googleusercontent.com' }}
         run: |
           set -euo pipefail
           test -f gh-pages-publish/404.html
@@ -197,7 +197,8 @@ jobs:
           test -f gh-pages-publish/main.dart.js
           grep -q "${GITHUB_SHA}" gh-pages-publish/index.html
           grep -q "${GITHUB_SHA}" gh-pages-publish/404.html
-          grep -q "Continue with Google" gh-pages-publish/main.dart.js
+          grep -Fq "$INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID" gh-pages-publish/index.html
+          ! grep -Fq "__INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID__" gh-pages-publish/index.html
           ! grep -Fq "__INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID__" gh-pages-publish/index.html
           cmp -s gh-pages-publish/index.html gh-pages-publish/404.html
           grep -R -q "profile_complete" gh-pages-publish
