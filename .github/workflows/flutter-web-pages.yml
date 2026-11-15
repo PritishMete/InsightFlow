@@ -47,11 +47,13 @@ jobs:
           INSIGHTFLOW_SUPABASE_URL: https://zfdgwnipdyrpbardqoql.supabase.co
           INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY: sb_publishable_j6JU1CkhgB-WlJ3s3QK4gQ_cBY-APBU
           INSIGHTFLOW_BACKEND_URL: https://data-analysis-oajs.onrender.com
+          INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID: ${{ vars.INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID }}
         run: |
           set -euo pipefail
           required=(
             INSIGHTFLOW_SUPABASE_URL
             INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY
+            INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID
           )
           for name in "${required[@]}"; do
             if [ -z "${!name:-}" ]; then
@@ -67,6 +69,7 @@ jobs:
           INSIGHTFLOW_SUPABASE_URL: ${{ secrets.INSIGHTFLOW_SUPABASE_URL }}
           INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY }}
           INSIGHTFLOW_BACKEND_URL: https://data-analysis-oajs.onrender.com
+          INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID: ${{ vars.INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID }}
         run: |
           set -euo pipefail
           clean_env() { printf '%s' "${!1:-}" | tr -d '\r\n'; }
@@ -76,19 +79,52 @@ jobs:
             --dart-define "INSIGHTFLOW_SUPABASE_URL=$(clean_env INSIGHTFLOW_SUPABASE_URL)"
             --dart-define "INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY=$(clean_env INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY)"
             --dart-define "INSIGHTFLOW_BACKEND_URL=$(clean_env INSIGHTFLOW_BACKEND_URL)"
+            --dart-define "INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID=$(clean_env INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID)"
           )
           flutter "${build_args[@]}"
 
-      - name: Stamp generated web build identity
+      - name: Stamp generated web configuration and build identity
+        working-directory: apps/flutter_app
+        shell: bash
+        env:
+          INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID: ${{ vars.INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          index = Path("build/web/index.html")
+          html = index.read_text(encoding="utf-8")
+          replacements = {
+              "__INSIGHTFLOW_BUILD_COMMIT__": os.environ["GITHUB_SHA"],
+              "__INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID__": os.environ.get(
+                  "INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID", ""
+              ).strip(),
+          }
+          for marker, value in replacements.items():
+              if not value:
+                  raise SystemExit(f"Missing required value for {marker}")
+              if marker not in html:
+                  raise SystemExit(f"Expected marker not found in generated index: {marker}")
+              html = html.replace(marker, value)
+          index.write_text(html, encoding="utf-8")
+          PY
+
+      - name: Generate GitHub Pages SPA fallback
         working-directory: apps/flutter_app
         shell: bash
         run: |
           set -euo pipefail
-          sed -i "s/__INSIGHTFLOW_BUILD_COMMIT__/${GITHUB_SHA}/g" build/web/index.html
+          # Keep the SPA fallback byte-for-byte aligned with the root entrypoint.
+          cp build/web/index.html build/web/404.html
+          cmp -s build/web/index.html build/web/404.html
 
       - name: Verify generated web bundle
         working-directory: apps/flutter_app
         shell: bash
+        env:
+          INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID: ${{ vars.INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID }}
         run: |
           set -euo pipefail
           assert_file() {
@@ -107,9 +143,18 @@ jobs:
             fi
           }
           assert_file "generated index" build/web/index.html
+          assert_file "GitHub Pages SPA fallback" build/web/404.html
           assert_file "Flutter bootstrap" build/web/flutter_bootstrap.js
           assert_file "compiled Dart bundle" build/web/main.dart.js
+          assert_text "root base href" '<base href="/">' build/web/index.html
           assert_text "exact source commit marker" "${GITHUB_SHA}" build/web/index.html
+          assert_text "configured Google web client ID" "$INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID" build/web/index.html
+          if grep -Fq -- "__INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID__" build/web/index.html; then
+            echo "FAIL: Google client ID placeholder remains in generated index"
+            exit 1
+          fi
+          cmp -s build/web/index.html build/web/404.html
+          echo "PASS: 404 fallback matches generated index"
           if grep -R -Fq -- "Continue with Google" build/web; then
             echo "PASS: compiled Google authentication entry point (build/web)"
           else
@@ -139,6 +184,7 @@ jobs:
           rm -f gh-pages-publish/flutter_service_worker.js
           rm -f gh-pages-publish/main.dart.js
           rm -f gh-pages-publish/index.html
+          rm -f gh-pages-publish/404.html
           rm -f gh-pages-publish/version.json
           cp -R apps/flutter_app/build/web/. gh-pages-publish/
 
@@ -146,10 +192,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          test -f gh-pages-publish/404.html
           test -f gh-pages-publish/flutter_bootstrap.js
           test -f gh-pages-publish/main.dart.js
           grep -q "${GITHUB_SHA}" gh-pages-publish/index.html
+          grep -q "${GITHUB_SHA}" gh-pages-publish/404.html
           grep -q "Continue with Google" gh-pages-publish/main.dart.js
+          ! grep -Fq "__INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID__" gh-pages-publish/index.html
+          cmp -s gh-pages-publish/index.html gh-pages-publish/404.html
           grep -R -q "profile_complete" gh-pages-publish
           grep -R -q "membership_status" gh-pages-publish
 
@@ -176,6 +226,7 @@ jobs:
           git fetch origin gh-pages
           published_commit="$(git rev-parse origin/gh-pages)"
           git show origin/gh-pages:index.html | grep -Fq "${GITHUB_SHA}"
+          git show origin/gh-pages:404.html | grep -Fq "${GITHUB_SHA}"
           git show origin/gh-pages:flutter_bootstrap.js >/dev/null
           git show origin/gh-pages:main.dart.js >/dev/null
           echo "Published Flutter web source commit: ${GITHUB_SHA}"
