@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../../tech_background.dart';
+import '../../core/interop/office_host.dart';
 
 import '../../app_colors.dart';
 
@@ -142,7 +143,11 @@ class AuthGlassScaffold extends StatelessWidget {
                       ),
                     );
 
-                    final card = animateCardMorph
+                    // Office task panes resize continuously as users drag the pane edge.
+                    // AnimatedSize clips its child while animating width changes, so
+                    // keep the auth card at its newly measured width in Office and
+                    // reserve the morph animation for ordinary browser layouts.
+                    final card = animateCardMorph && !isRunningInsideOffice
                         ? AnimatedSize(
                             key: const ValueKey<String>('auth-card-morph-size'),
                             duration: const Duration(milliseconds: 500),
