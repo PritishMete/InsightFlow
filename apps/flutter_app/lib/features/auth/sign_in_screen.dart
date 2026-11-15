@@ -4,6 +4,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../../app_colors.dart';
 import '../../core/auth/supabase_auth_service.dart';
+import '../../core/interop/office_host.dart';
 import 'auth_glass_widgets.dart';
 
 class SignInScreen extends StatefulWidget {
@@ -530,6 +531,11 @@ class _SignInScreenState extends State<SignInScreen> {
           ? 'Set up your InsightFlow workspace access.'
           : 'Access your InsightFlow workspace securely.',
       brandedLayout: true,
+      // Excel task panes resize continuously inside WebView2. Use the
+      // viewport-filling, internally scrollable layout there so width changes
+      // are handled by normal constraint reflow instead of centering a
+      // content-sized card that can clip while the host is expanding.
+      fitViewport: isRunningInsideOffice,
       animateCardMorph: !reduceMotion,
       cardTransitioning: _transitioning && !reduceMotion,
       children: [
