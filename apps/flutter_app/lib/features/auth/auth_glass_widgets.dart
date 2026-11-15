@@ -269,7 +269,10 @@ class AuthGlassScaffold extends StatelessWidget {
                                 children: [
                                   const Expanded(child: _AuthBrandPanel()),
                                   const SizedBox(width: 64),
-                                  SizedBox(width: 460, child: card),
+                                  Flexible(
+                                    fit: FlexFit.loose,
+                                    child: card,
+                                  ),
                                 ],
                               ),
                             ),
