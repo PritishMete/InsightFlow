@@ -198,11 +198,12 @@ class AuthGlassScaffold extends StatelessWidget {
                         : cardContents;
 
                     if (fitViewport) {
-                      final viewportHeight =
-                          constraints.maxHeight - vertical * 2;
+                      final viewportHeight = (constraints.maxHeight - vertical * 2)
+                          .clamp(1.0, double.infinity)
+                          .toDouble();
                       final cardMaxWidth = wideContent ? 760.0 : 460.0;
                       final cardWidth = (constraints.maxWidth - horizontal * 2)
-                          .clamp(0.0, cardMaxWidth)
+                          .clamp(1.0, cardMaxWidth)
                           .toDouble();
 
                       // Keep the page fixed to the viewport. Long forms scroll

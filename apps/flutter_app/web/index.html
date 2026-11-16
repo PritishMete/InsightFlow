@@ -91,7 +91,15 @@
         window._onOfficeReady();
       }
       console.log("Office.onReady fired. Host:", info.host, "Platform:", info.platform);
-      window.__isOfficeHost = !!(info && info.host);
+      var nextOfficeHost = !!(info && info.host);
+      var officeHostChanged = window.__isOfficeHost !== nextOfficeHost;
+      window.__isOfficeHost = nextOfficeHost;
+      // Flutter starts immediately so ordinary browsers do not wait for
+      // Office.js. Notify its MediaQuery tree when Office.onReady later
+      // identifies a real task pane, allowing auth layout mode to switch.
+      if (officeHostChanged) {
+        window.dispatchEvent(new Event("resize"));
+      }
       startFlutter();
     });
   }

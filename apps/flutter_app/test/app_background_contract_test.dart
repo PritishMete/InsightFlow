@@ -119,6 +119,13 @@ void main() {
     expect(nav, contains('GlassQuality.minimal'));
     expect(nav, contains('GlassQuality.premium'));
 
+    final officeHost = File('web/index.html').readAsStringSync();
+    expect(officeHost, contains('window.__isOfficeHost = nextOfficeHost'));
+    expect(officeHost, contains('window.dispatchEvent(new Event("resize"))'));
+
+    final signIn = File('lib/features/auth/sign_in_screen.dart').readAsStringSync();
+    expect(signIn, contains('fitViewport: isRunningInsideOffice'));
+
     final scan =
         File('lib/features/dashboard/analyze_fab.dart').readAsStringSync();
     expect(scan, contains('static const double _size = 56;'));
