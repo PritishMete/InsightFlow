@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:liquid_glass_widgets/features/auth/sign_in_screen.dart';
 import 'package:liquid_glass_widgets/features/auth/sign_up_screen.dart';
 import 'package:liquid_glass_widgets/features/auth/account_management_screen.dart';
+import 'package:liquid_glass_widgets/features/auth/auth_glass_widgets.dart';
 
 void main() {
   Future<void> pumpAuthApp(
@@ -143,6 +144,32 @@ void main() {
     expect(find.byType(GlassPasswordField), findsOneWidget);
     expect(find.byType(SignUpScreen), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('viewport auth layout reflows across Excel task pane sizes', (
+    tester,
+  ) async {
+    for (final size in [
+      const Size(280, 320),
+      const Size(380, 480),
+      const Size(640, 720),
+    ]) {
+      await pumpAuthApp(
+        tester,
+        const AuthGlassScaffold(
+          title: 'Sign in',
+          subtitle: 'Access your InsightFlow workspace securely.',
+          fitViewport: true,
+          children: [
+            Text('Task pane auth content'),
+          ],
+        ),
+        size: size,
+      );
+
+      expect(find.byType(SingleChildScrollView), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
   });
 
   testWidgets('account management uses shared glass fields', (tester) async {
