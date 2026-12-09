@@ -16,6 +16,48 @@ import 'management_navigation.dart';
 
 String _managedDatasetSha256(Uint8List bytes) => sha256.convert(bytes).toString();
 
+class _DatasetUploadProgressRing extends StatelessWidget {
+  const _DatasetUploadProgressRing({required this.progress});
+
+  final double progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final determinate = progress > 0;
+    final percent = (progress.clamp(0.0, 1.0) * 100).round();
+    return Semantics(
+      label: determinate
+          ? 'Dataset upload $percent percent complete'
+          : 'Preparing dataset upload',
+      value: determinate ? '$percent%' : null,
+      child: SizedBox(
+        width: 58,
+        height: 58,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            CircularProgressIndicator(
+              value: determinate ? progress.clamp(0.0, 1.0) : null,
+              strokeWidth: 7,
+              backgroundColor: Colors.white.withValues(alpha: .14),
+              color: const Color(0xFF42D6FF),
+            ),
+            if (determinate)
+              Text(
+                '$percent%',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class ManagedDatasetAccessWorkspace extends StatefulWidget {
   const ManagedDatasetAccessWorkspace({
     super.key,
@@ -1451,9 +1493,9 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
             backgroundColor: const Color(0xFF0B1725),
             title: const Text('Importing dataset', style: TextStyle(color: Colors.white)),
             content: Row(children: [
-              SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, value: _uploadProgress > 0 ? _uploadProgress : null)),
+              _DatasetUploadProgressRing(progress: _uploadProgress),
               const SizedBox(width: 12),
-              Expanded(child: Text(_uploadProgress > 0 ? 'Uploading CSV · ${(_uploadProgress * 100).round()}%' : 'Preparing upload…', style: const TextStyle(color: TechColors.textMuted, fontSize: 12))),
+              Expanded(child: Text(_uploadProgress > 0 ? 'Uploading CSV' : 'Preparing upload…', style: const TextStyle(color: TechColors.textMuted, fontSize: 12))),
             ]),
             actions: [
               TextButton(
