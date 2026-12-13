@@ -476,9 +476,12 @@ void main() {
     'confirmation callback errors are rendered as a usable InsightFlow route',
     () {
       final gate = File('lib/features/auth/auth_gate.dart').readAsStringSync();
-      expect(gate, contains('Uri.base.fragment'));
-      expect(gate, contains('otp_expired'));
-      expect(gate, contains('This confirmation link has expired'));
+      final handler = File('lib/core/auth/oauth_callback_cleanup_logic.dart').readAsStringSync();
+      expect(gate, contains('insightFlowRedirectError(Uri.base)'));
+      expect(handler, contains('uri.fragment'));
+      expect(handler, contains('uri.queryParameters'));
+      expect(handler, contains('otp_expired'));
+      expect(handler, contains('This email link has expired'));
       expect(gate, contains('_SupabaseRedirectErrorScreen'));
     },
   );
