@@ -308,6 +308,25 @@ class InsightFlowSupabaseAuthService {
     );
   }
 
+  static Future<void> sendMagicLink(String email) async {
+    final captchaToken = await InsightFlowAuthCaptcha.requestToken('magic_link');
+    try {
+      await client.auth.signInWithOtp(
+        email: email.trim(),
+        shouldCreateUser: false,
+        captchaToken: captchaToken,
+        emailRedirectTo: InsightFlowSupabaseConfig.authRedirectUrl,
+      ).timeout(const Duration(seconds: 30));
+    } on AuthException catch (error) {
+      // Give unknown addresses the same acknowledgement as registered ones.
+      if (error.code == 'otp_disabled' || error.code == 'user_not_found' ||
+          error.message.toLowerCase().contains('signups not allowed for otp')) {
+        return;
+      }
+      rethrow;
+    }
+  }
+
   static Future<void> setPassword(
     String password, {
     Duration timeout = const Duration(seconds: 10),

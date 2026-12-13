@@ -95,6 +95,51 @@ void main() {
     await tester.pump();
   }
 
+  testWidgets('magic link validates email, skips password and limits resends', (tester) async {
+    final requests = <String>[];
+    final send = Completer<void>();
+    await pumpFigmaAuth(tester, SignInScreen(requestMagicLink: (email) {
+      requests.add(email);
+      return send.future;
+    }), const Size(1440, 1040));
+    final button = find.text('Send magic link');
+    final email = find.byType(TextField).first;
+    for (final input in ['', 'invalid']) {
+      await tester.enterText(email, input);
+      await tester.tap(button);
+      await tester.pump();
+      expect(find.textContaining('Enter a valid work email'), findsOneWidget);
+      expect(requests, isEmpty);
+    }
+    await tester.enterText(email, '  member@example.org  ');
+    await tester.tap(button);
+    await tester.pump();
+    expect(find.text('Sending…'), findsOneWidget);
+    expect(requests, ['member@example.org']);
+    send.complete();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('If this email is registered'), findsOneWidget);
+    await tester.tap(button);
+    await tester.pump();
+    expect(find.textContaining('Please wait a minute'), findsOneWidget);
+    expect(requests, hasLength(1));
+  });
+
+  testWidgets('magic link failure offers a safe retry without a password', (tester) async {
+    var attempts = 0;
+    await pumpFigmaAuth(tester, SignInScreen(requestMagicLink: (_) async {
+      if (++attempts == 1) throw StateError('private provider error');
+    }), const Size(1440, 1040));
+    await tester.enterText(find.byType(TextField).first, 'member@example.org');
+    await tester.tap(find.text('Send magic link'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('private provider error'), findsNothing);
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(attempts, 2);
+    expect(find.textContaining('If this email is registered'), findsOneWidget);
+  });
+
   testWidgets('desktop sign-in and signup share the brand and right form panel', (tester) async {
     await pumpFigmaAuth(tester, const SignInScreen(), const Size(1440, 1040));
     final brand = find.text('Find the signal.\nMove forward.');

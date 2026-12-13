@@ -7,7 +7,9 @@ import '../../core/auth/supabase_auth_service.dart';
 import 'figma_auth_widgets.dart';
 
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key});
+  const SignInScreen({super.key, this.requestMagicLink});
+
+  final Future<void> Function(String email)? requestMagicLink;
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
@@ -20,6 +22,8 @@ class _SignInScreenState extends State<SignInScreen> {
   final _confirmController = TextEditingController();
 
   bool _loading = false;
+  bool _sendingLink = false;
+  DateTime? _lastLinkRequest;
   bool _rememberDevice = true;
   bool _emailVerificationRequired = false;
   bool _messageIsError = true;
@@ -68,6 +72,53 @@ class _SignInScreenState extends State<SignInScreen> {
     );
     if (!mounted || sequence != _transitionSequence) return;
     setState(() => _transitioning = false);
+  }
+
+  Future<void> _sendMagicLink() async {
+    if (_loading || _transitioning || _showCreateAccount) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final email = _emailController.text.trim();
+    final previous = _lastLinkRequest;
+    setState(() {
+      _retrySignIn = null;
+      _emailVerificationRequired = false;
+      _messageIsError = true;
+      if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+        _error = 'Enter a valid work email to receive a magic link.';
+      } else if (previous != null &&
+          DateTime.now().difference(previous) < const Duration(minutes: 1)) {
+        _error = 'Please wait a minute before requesting another link.';
+      } else {
+        _error = null;
+        _sendingLink = true;
+        _loading = true;
+      }
+    });
+    if (!_sendingLink) return;
+
+    try {
+      final request = widget.requestMagicLink ??
+          InsightFlowSupabaseAuthService.sendMagicLink;
+      await request(email);
+      if (!mounted) return;
+      _lastLinkRequest = DateTime.now();
+      _messageIsError = false;
+      _error = 'If this email is registered, check your inbox or spam for a '
+          'one-time sign-in link. Open it in this browser.';
+    } catch (error) {
+      if (!mounted) return;
+      _error = error is CaptchaTimeout
+          ? 'Verification timed out. Please try again.'
+          : 'Could not send a magic link. Please try again in a minute.';
+      _retrySignIn = _sendMagicLink;
+    } finally {
+      if (mounted) {
+        setState(() {
+          _sendingLink = false;
+          _loading = false;
+        });
+      }
+    }
   }
 
   Future<void> _signIn() async {
@@ -388,7 +439,7 @@ class _SignInScreenState extends State<SignInScreen> {
               border: Border.all(color: border),
             ),
             child: Center(
-              child: busy
+              child: busy && !_sendingLink
                   ? CupertinoActivityIndicator(
                       color: primary
                           ? const Color(0xFF0B0D12)
@@ -508,17 +559,37 @@ class _SignInScreenState extends State<SignInScreen> {
               onPressed: _loading ? null : _resendVerificationEmail,
               child: const Text('Send verification email again'),
             ),
-          const SizedBox(height: 37),
+          const SizedBox(height: 20),
           _figmaActionButton(
             label: 'Sign in →', busy: _loading, onTap: _signIn, primary: true,
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 12),
+          Tooltip(
+            message: 'Sign in by email without a password',
+            child: OutlinedButton.icon(
+              onPressed: _loading || _transitioning ? null : _sendMagicLink,
+              icon: _sendingLink
+                  ? const CupertinoActivityIndicator()
+                  : const Icon(Icons.mail_outline_rounded, size: 19),
+              label: Text(_sendingLink ? 'Sending…' : 'Send magic link'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFFE0E6F6),
+                disabledForegroundColor: FigmaAuthColors.muted,
+                minimumSize: const Size(0, 48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                side: const BorderSide(color: Color(0xFF45516A)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
           _modeSwitch(
             prompt: 'New to InsightFlow? ',
             action: 'Create an account',
             createAccount: true,
           ),
-          const SizedBox(height: 72),
+          const SizedBox(height: 33),
           const Text(
             'By continuing, you agree to our Terms and Privacy Policy.',
             textAlign: TextAlign.center,
