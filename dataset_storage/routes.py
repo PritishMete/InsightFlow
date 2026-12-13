@@ -587,6 +587,25 @@ def managed_dataset_download(
         raise _map_error(exc)
 
 
+@router.post("/{dataset_id}/copy-controls")
+def managed_copy_controls(
+    dataset_id: str,
+    body: dict = Body(...),
+    authorization: str = Header(default=None),
+    workspace_id: str | None = Header(default=None, alias="X-InsightFlow-Workspace-ID"),
+):
+    try:
+        from .copy_controls import manage
+        from .service import _claims
+        claims = _claims(_token(authorization))
+        selected = (workspace_id or body.get('workspace_id') or '').strip()
+        if not selected:
+            raise ValueError('An active workspace is required.')
+        return manage(claims, selected, dataset_id, body)
+    except Exception as exc:
+        raise _map_error(exc)
+
+
 @router.post("/{dataset_id}/working-copies")
 def managed_working_copy(
     dataset_id: str,
