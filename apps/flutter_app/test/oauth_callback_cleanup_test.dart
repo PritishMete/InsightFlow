@@ -4,6 +4,30 @@ import '../lib/core/auth/oauth_callback_cleanup_logic.dart';
 import '../lib/core/auth/oauth_callback_cleanup_stub.dart';
 
 void main() {
+  test('dismissing an expired link clears the error across refreshes', () {
+    for (final url in [
+      '/#error=access_denied&error_code=otp_expired',
+      '/?error_code=otp_expired#error=access_denied',
+    ]) {
+      final calls = <String>[];
+      expect(cleanOAuthCallbackUrlFromUri(Uri.parse(url), calls.add), isTrue);
+      expect(calls, ['/']);
+      final next = Uri.parse(calls.single);
+      expect(insightFlowRedirectError(next), isNull);
+      expect(cleanOAuthCallbackUrlFromUri(next, calls.add), isFalse);
+    }
+  });
+
+  test('removing a fragment error preserves Excel and repeated values', () {
+    final calls = <String>[];
+    cleanOAuthCallbackUrlFromUri(
+      Uri.parse('/?excelAuthDialog=1#error=access_denied&view=a&view=b'),
+      calls.add,
+    );
+    expect(calls, ['/?excelAuthDialog=1#view=a&view=b']);
+    expect(cleanOAuthCallbackUrlFromUri(Uri.parse('/#/sheet?error=local'), calls.add), isFalse);
+  });
+
   test('code-only callback leaves a clean production root', () {
     final calls = <String>[];
     cleanOAuthCallbackUrlFromUri(Uri.parse('/?code=test'), calls.add);
