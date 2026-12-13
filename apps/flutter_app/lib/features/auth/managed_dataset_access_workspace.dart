@@ -508,14 +508,52 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
   }
 
   Future<dynamic> _get(String path) async {
+    final scope = RefreshNavigation.scope;
     final headers = await _headers();
-    const retryableStatuses = {429, 500, 502, 503, 504};
+    final workspace = headers['X-InsightFlow-Workspace-ID'];
+    void checkContext() {
+      if (!mounted || scope != RefreshNavigation.scope ||
+          workspace != insightFlowWorkspaceId) {
+        throw StateError('Workspace changed. Please reopen the dataset.');
+      }
+    }
+
+    Future<http.Response> fetch(int attempt) async {
+      checkContext();
+      final abort = Completer<void>();
+      final client = http.Client();
+      final request = http.AbortableRequest('GET', Uri.parse(insightFlowBackendBaseUrl + path),
+          abortTrigger: abort.future)..headers.addAll(headers);
+      try {
+        return await client.send(request).then(http.Response.fromStream).timeout(
+          Duration(seconds: attempt == 0 ? 20 : 30),
+          onTimeout: () {
+            if (!abort.isCompleted) abort.complete();
+            throw TimeoutException('The dataset service took too long to respond.');
+          },
+        );
+      } finally {
+        client.close();
+      }
+    }
+
+    const retryableStatuses = {500, 502, 503, 504};
     try {
-      for (var attempt = 0; attempt < 3; attempt++) {
-        final response = await http
-            .get(Uri.parse(insightFlowBackendBaseUrl + path), headers: headers)
-            .timeout(const Duration(seconds: 45));
-        if (retryableStatuses.contains(response.statusCode) && attempt < 2) {
+      for (var attempt = 0; attempt < 2; attempt++) {
+        late final http.Response response;
+        try {
+          response = await fetch(attempt);
+        } on TimeoutException {
+          if (attempt == 1) rethrow;
+          await Future<void>.delayed(const Duration(milliseconds: 350));
+          continue;
+        } on http.ClientException {
+          if (attempt == 1) rethrow;
+          await Future<void>.delayed(const Duration(milliseconds: 350));
+          continue;
+        }
+        checkContext();
+        if (retryableStatuses.contains(response.statusCode) && attempt == 0) {
           final retryAfterSeconds =
               int.tryParse(response.headers['retry-after'] ?? '');
           final delayMs = retryAfterSeconds == null
@@ -636,8 +674,11 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     };
   }
 
-  String _errorMessage(Object error) =>
-      error.toString().replaceFirst('Bad state: ', '');
+  String _errorMessage(Object error) {
+    if (error is TimeoutException) return 'The request timed out. Please retry.';
+    if (error is http.ClientException) return 'Connection interrupted. Please retry.';
+    return error.toString().replaceFirst('Bad state: ', '');
+  }
 
   bool _isTransientRefreshFailure(Object error) {
     if (error is TimeoutException || error is http.ClientException) {
@@ -857,10 +898,11 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       }
 
       if (!widget.readOnly) {
-        final optionalLoads = <Future<void>>[];
-        if (_can('dataset.copy.request')) optionalLoads.add(_loadCatalog(generation));
-        if (_can('dataset.copy_requests.review')) optionalLoads.add(_loadCopyRequests(generation));
-        await Future.wait(optionalLoads);
+        // Leave room for a foreground profile or row read on a small backend.
+        if (_can('dataset.copy.request')) await _loadCatalog(generation);
+        if (!mounted || generation != _loadGeneration) return;
+        if (_can('dataset.copy_requests.review')) await _loadCopyRequests(generation);
+        if (!mounted || generation != _loadGeneration) return;
       }
       if (_requiresManagerUploadGrant) await _loadManagerUploadGrants(generation);
       if (_can('dataset.proposal.submit') || _can('dataset.proposal.review')) {
@@ -3163,9 +3205,10 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       ])),
       const SizedBox(height: 12),
       if (canViewOriginal) _surface(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _eye('DATASET PREVIEW'), const SizedBox(height: 5), Text(total == 0 ? 'EMPTY DATASET' : 'SHOWING ' + (offset + 1).toString() + '–' + end.toString() + ' OF ' + total.toString(), style: const TextStyle(color: _figmaMuted, fontSize: 9, fontFamily: 'monospace')), const SizedBox(height: 8),
+        _eye('DATASET PREVIEW'), const SizedBox(height: 5), Text(rowsLoading ? 'LOADING ROWS' : rowsError != null ? 'PREVIEW UNAVAILABLE' :
+            total == 0 ? 'EMPTY DATASET' : rows.isEmpty ? 'NO ROWS ON THIS PAGE' : 'SHOWING ' + (offset + 1).toString() + '–' + end.toString() + ' OF ' + total.toString(), style: const TextStyle(color: _figmaMuted, fontSize: 9, fontFamily: 'monospace')), const SizedBox(height: 8),
         if (rowsLoading) const SizedBox(height: 220, child: Center(child: CircularProgressIndicator(strokeWidth: 1.7, color: _figmaViolet)))
-        else if (rowsError != null) Column(children: [Text(rowsError!, style: const TextStyle(color: TechColors.statusRed)), const SizedBox(height: 8), _action('RETRY', Icons.refresh, _loadRows, active: true)])
+        else if (rowsError != null) Column(children: [Text(rowsError!, style: const TextStyle(color: TechColors.statusRed)), const SizedBox(height: 8), _action('RETRY', Icons.refresh, profile == null ? () => _select(d) : _loadRows, active: true)])
         else if (cols.isEmpty || total == 0) _eye('NO ROWS / NO COLUMNS')
         else SingleChildScrollView(scrollDirection: Axis.horizontal, child: DataTable(
           headingRowHeight: 36, dataRowMinHeight: 32, dataRowMaxHeight: 44, columnSpacing: 20,
