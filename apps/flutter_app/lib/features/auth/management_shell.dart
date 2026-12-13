@@ -114,6 +114,14 @@ class _ManagementShellState extends State<ManagementShell> {
     _section = value;
     if (!loading && _sectionAllowed(value)) {
       RefreshNavigation.write('management_section', value.name);
+      if (_detailsDeferred && _needsDetails) {
+        final generation = _loadGeneration;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && generation == _loadGeneration && _detailsDeferred && _needsDetails) {
+            unawaited(loadAll());
+          }
+        });
+      }
       // A new explicit section selection closes any profile overlay so the
       // refresh destination cannot unexpectedly reopen an older page.
       if (_selectedAssignmentProfile != null) {
@@ -127,6 +135,13 @@ class _ManagementShellState extends State<ManagementShell> {
   }
   bool _restoredNavigation = false;
   bool loading = true;
+  bool _detailsPending = false;
+  bool _detailsDeferred = false;
+  String? _detailsError;
+  bool get _needsDetails => section != ManagementSection.dataAccess;
+  bool get _waitingForContent => loading || (_needsDetails && _detailsPending);
+  String? get _contentError => error ?? (_needsDetails ? _detailsError : null);
+
   bool _showLoadingSkeleton = false;
   int _loadGeneration = 0;
   String _loadingManagementTier = '';
@@ -185,7 +200,12 @@ class _ManagementShellState extends State<ManagementShell> {
       }
     }
 
+    final scope = RefreshNavigation.scope;
+    final workspace = insightFlowWorkspaceId;
     for (var attempt = 0; attempt < 2; attempt++) {
+      if (!mounted || scope != RefreshNavigation.scope || workspace != insightFlowWorkspaceId) {
+        throw StateError('The active workspace changed.');
+      }
       final abort = Completer<void>();
       final client = http.Client();
       final request = http.AbortableRequest(
@@ -194,13 +214,18 @@ class _ManagementShellState extends State<ManagementShell> {
         abortTrigger: abort.future,
       )..headers.addAll(headers);
       try {
-        return await client
+        final response = await client
             .send(request)
             .then(http.Response.fromStream)
             .timeout(_managementReadAttemptTimeout, onTimeout: () {
           if (!abort.isCompleted) abort.complete();
           throw TimeoutException('Management read timed out.');
         });
+        if (attempt == 1 || !const {502, 503, 504}.contains(response.statusCode)) {
+          return response;
+        }
+      } on http.ClientException {
+        if (attempt == 1) rethrow;
       } on TimeoutException {
         debugPrint('[management] timeout GET ${uri.path} attempt ${attempt + 1}');
         if (attempt == 1) {
@@ -209,10 +234,10 @@ class _ManagementShellState extends State<ManagementShell> {
             'Please retry. If this continues, contact support.',
           );
         }
-        await Future<void>.delayed(const Duration(milliseconds: 350));
       } finally {
         client.close();
       }
+      await Future<void>.delayed(const Duration(milliseconds: 350));
     }
     throw StateError('Management service could not complete the request.');
   }
@@ -306,13 +331,19 @@ class _ManagementShellState extends State<ManagementShell> {
 
   Future<void> _loadAll() async {
     final generation = ++_loadGeneration;
+    final workspace = insightFlowWorkspaceId;
     final requestedSection = RefreshNavigation.read('management_section') ?? section.name;
     final navigationScope = RefreshNavigation.scope;
+    bool current() => mounted && generation == _loadGeneration &&
+        navigationScope == RefreshNavigation.scope && workspace == insightFlowWorkspaceId;
     if (mounted) {
       final previousPolicy = _uiPolicy();
       final previousCapabilities = _uiCapabilities();
       setState(() {
         loading = true;
+        _detailsDeferred = false;
+        _detailsPending = false;
+        _detailsError = null;
         _showLoadingSkeleton = false;
         error = null;
         // A refresh may resolve to a different role. Never render the previous
@@ -325,6 +356,13 @@ class _ManagementShellState extends State<ManagementShell> {
         _loadingReadOnlyWorkspace = previousPolicy['read_only'] == true;
         _loadingCapabilities = previousCapabilities;
         overview = const {};
+        locations = [];
+        sections = [];
+        people = [];
+        assignments = [];
+        audit = [];
+        invitations = [];
+        workspaceDatasets = [];
       });
       // Delay the full skeleton briefly so fast authorization responses do not
       // flash a placeholder. The generation guard prevents an old timer from
@@ -337,18 +375,10 @@ class _ManagementShellState extends State<ManagementShell> {
       }));
     }
     try {
-      // Bound the initial fan-out. Each route verifies identity and opens
-      // database work; a burst of seven can queue behind a slow Lambda start.
-      final core = await Future.wait([
-        request('/overview'), request('/locations'), request('/sections'),
-      ]);
-      final organization = await Future.wait([
-        request('/people'), request('/assignments'),
-      ]);
-      final secondary = await Future.wait([
-        _loadAuditSnapshot(), _loadWorkspaceDatasetPreview(),
-      ]);
-      final r = [...core, ...organization, ...secondary];
+      // The dataset panel owns its catalog and checks access independently.
+      // Verify navigation before requesting any organization details.
+      final r = [await request('/overview')];
+      if (!current()) return;
       // The server's UI policy is the single source of truth for the
       // Management Cell navigation. Never infer permissions from a role when
       // this contract is missing, malformed, or contains unknown sections.
@@ -366,6 +396,37 @@ class _ManagementShellState extends State<ManagementShell> {
         _loadingManagementTier = _uiPolicy()['management_tier']?.toString() ?? '';
         _loadingReadOnlyWorkspace = _uiPolicy()['read_only'] == true;
         _loadingCapabilities = _uiCapabilities();
+        loading = false;
+        _showLoadingSkeleton = false;
+        _section = policySections.firstWhere(
+          (candidate) => candidate.name == requestedSection,
+          orElse: () => ManagementSection.overview,
+        );
+        _detailsDeferred = section == ManagementSection.dataAccess;
+        _detailsPending = true;
+      });
+      if (navigationScope != null && navigationScope == RefreshNavigation.scope) {
+        RefreshNavigation.write('management_section', section.name);
+      }
+      if (_detailsDeferred) {
+        _restoreOnce(navigationScope);
+        return;
+      }
+      // Keep authorized navigation available while dependent views load.
+      final structure = await Future.wait([
+        request('/locations'), request('/sections'),
+      ]);
+      if (!current()) return;
+      final organization = await Future.wait([
+        request('/people'), request('/assignments'),
+      ]);
+      if (!current()) return;
+      final secondary = await Future.wait([
+        _loadAuditSnapshot(), _loadWorkspaceDatasetPreview(),
+      ]);
+      if (!current()) return;
+      r.addAll([...structure, ...organization, ...secondary]);
+      setState(() {
         locations = maps(r[1]['locations']);
         sections = maps(r[2]['sections']);
         people = maps(r[3]['people']);
@@ -373,29 +434,30 @@ class _ManagementShellState extends State<ManagementShell> {
         audit = maps(r[5]['audit']);
         invitations = maps(r[5]['invitations']);
         workspaceDatasets = maps(r[6]['datasets']);
-        loading = false;
-        _showLoadingSkeleton = false;
-        _section = policySections.firstWhere(
-          (candidate) => candidate.name == requestedSection,
-          orElse: () => ManagementSection.overview,
-        );
+        _detailsPending = false;
       });
-      if (navigationScope != null && navigationScope == RefreshNavigation.scope) {
-        RefreshNavigation.write('management_section', section.name);
-      }
-      if (!_restoredNavigation) {
-        _restoredNavigation = true;
-        _restoreNavigation(navigationScope);
-      }
+      _restoreOnce(navigationScope);
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          loading = false;
-          _showLoadingSkeleton = false;
-          error = e.toString().replaceFirst('Bad state: ', '');
-        });
-      }
+      if (!current()) return;
+      setState(() {
+        final message = e.toString().replaceFirst('Bad state: ', '');
+        if (loading) {
+          error = message;
+        } else {
+          _detailsError = message;
+        }
+        loading = false;
+        _detailsPending = false;
+        _showLoadingSkeleton = false;
+      });
     }
+  }
+
+  void _restoreOnce(String? navigationScope) {
+    if (_restoredNavigation || navigationScope == null ||
+        navigationScope != RefreshNavigation.scope) return;
+    _restoredNavigation = true;
+    _restoreNavigation(navigationScope);
   }
 
   void _restoreNavigation(String? scope) {
@@ -5584,9 +5646,9 @@ class _ManagementShellState extends State<ManagementShell> {
 
   Widget _buildFigmaDesktopSection() {
     Widget content;
-    if (loading) {
+    if (_waitingForContent) {
       content = _figmaLoadingSection(desktop: true);
-    } else if (error != null) {
+    } else if (_contentError != null) {
       content = Container(
         padding: const EdgeInsets.all(24),
         decoration: BoxDecoration(
@@ -5607,7 +5669,7 @@ class _ManagementShellState extends State<ManagementShell> {
             ),
             const SizedBox(height: 8),
             Text(
-              error!,
+              _contentError!,
               textAlign: TextAlign.center,
               style: const TextStyle(color: _figmaMuted, height: 1.45),
             ),
@@ -5669,11 +5731,11 @@ class _ManagementShellState extends State<ManagementShell> {
           children: [
             _buildFigmaDesktopSidebar(),
             _buildFigmaDesktopTopBar(),
-            if (error == null && section == ManagementSection.overview)
+            if (_contentError == null && section == ManagementSection.overview)
               Positioned.fill(
                 top: 72,
                 left: 216,
-                child: loading
+                child: _waitingForContent
                     ? ManagementOverviewSkeleton(
                         desktop: true,
                         viewportWidth: viewport.maxWidth,
@@ -6051,7 +6113,7 @@ class _ManagementShellState extends State<ManagementShell> {
       );
 
   Widget _figmaSectionContent({double maxWidth = 920}) {
-    if (loading) {
+    if (_waitingForContent) {
       if (section == ManagementSection.overview) {
         final size = MediaQuery.sizeOf(context);
         return ManagementOverviewSkeleton(
@@ -6066,11 +6128,11 @@ class _ManagementShellState extends State<ManagementShell> {
         child: _figmaLoadingSection(desktop: false),
       );
     }
-    if (error != null) {
-      return Text(
-        error!,
-        style: const TextStyle(color: _figmaMuted),
-      );
+    if (_contentError != null) {
+      return Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(_contentError!, style: const TextStyle(color: _figmaMuted)),
+        _figmaButton(label: 'Retry', onTap: loadAll),
+      ]);
     }
     if (section == ManagementSection.overview) {
       return _figmaResponsiveOverview(tablet: maxWidth > 520);

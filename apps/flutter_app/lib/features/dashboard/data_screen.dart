@@ -5881,6 +5881,13 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       throw "Managed dataset or working-copy identity is missing.";
     }
     final workspaceAtStart = insightFlowWorkspaceId;
+    final scopeAtStart = RefreshNavigation.scope;
+    void checkWorkspace() {
+      if (!mounted || insightFlowWorkspaceId != workspaceAtStart ||
+          RefreshNavigation.scope != scopeAtStart) {
+        throw StateError('The active workspace changed.');
+      }
+    }
     final headers = await supabaseAuthHeaders();
     if (workspaceAtStart.isNotEmpty) {
       headers['X-InsightFlow-Workspace-ID'] = workspaceAtStart;
@@ -5904,29 +5911,38 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         '$insightFlowBackendBaseUrl/v1/managed-datasets/$datasetId/profile',
       ).replace(queryParameters: query);
     }
-    // Retry only an idempotent profile read. Keep one total deadline and
-    // leave permission denials, rate limits and all writes untouched.
-    final elapsed = Stopwatch()..start();
+    // Cancel a stalled profile GET before reconnecting. Only a transient
+    // failure can trigger the second read. Never retry a denial or a write.
     Future<http.Response> readProfile() async {
-      try {
-        final first = await http.get(uri, headers: headers);
-        const transient = {502, 503, 504};
-        if (!transient.contains(first.statusCode)) return first;
-      } on http.ClientException {
-        // One reconnect for a dropped connection.
+      const transient = {502, 503, 504};
+      for (var attempt = 0; attempt < 2; attempt++) {
+        checkWorkspace();
+        final abort = Completer<void>();
+        final client = http.Client();
+        final request = http.AbortableRequest('GET', uri, abortTrigger: abort.future)
+          ..headers.addAll(headers);
+        try {
+          final result = await client.send(request).then(http.Response.fromStream).timeout(
+            Duration(seconds: attempt == 0 ? 20 : 25),
+            onTimeout: () {
+              if (!abort.isCompleted) abort.complete();
+              throw TimeoutException('Dataset profile request timed out.');
+            },
+          );
+          if (attempt == 1 || !transient.contains(result.statusCode)) return result;
+        } on TimeoutException {
+          if (attempt == 1) rethrow;
+        } on http.ClientException {
+          if (attempt == 1) rethrow;
+        } finally {
+          client.close();
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 350));
       }
-      if (!mounted || insightFlowWorkspaceId != workspaceAtStart) {
-        throw StateError('The active workspace changed.');
-      }
-      if (elapsed.elapsed >= const Duration(seconds: 29)) {
-        throw TimeoutException('Profile read deadline reached.');
-      }
-      return http.get(uri, headers: headers);
+      throw StateError('Dataset profile unavailable. Please retry.');
     }
-    final response = await readProfile().timeout(const Duration(seconds: 30));
-    if (!mounted || insightFlowWorkspaceId != workspaceAtStart) {
-      throw StateError('The active workspace changed.');
-    }
+    final response = await readProfile();
+    checkWorkspace();
     if (response.statusCode == 401 || response.statusCode == 403) {
       _managedLoadError = 'Access could not be verified. Return to your datasets and check your permissions.';
       throw StateError('Access could not be verified.');
