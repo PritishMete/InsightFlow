@@ -459,6 +459,10 @@ class _GrantDb:
                     "role_id": "manager",
                 }])
             return _Result(scalars=[])
+        if "UPDATE working_copy_assignments" in sql:
+            assert "a.principal_id=:target" in sql and "wc.source_dataset_id=:dataset" in sql
+            assert "'wc_dg_'" in sql and "status='revoked'" in sql
+            return _Result()
         if "INSERT INTO resource_grants" in sql or "DELETE FROM resource_grants" in sql or "INSERT INTO audit_events" in sql:
             return _Result()
         raise AssertionError(f"Unexpected grant query: {sql}")
