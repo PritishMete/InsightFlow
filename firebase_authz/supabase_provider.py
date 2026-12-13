@@ -2925,7 +2925,7 @@ def set_dataset_grant(claims: dict[str, Any], workspace_id: str, dataset_id: str
             SELECT location_id, status, protected_original
             FROM dataset_authorization
             WHERE organization_id=:org AND dataset_id=:dataset
-            FOR SHARE
+            FOR NO KEY UPDATE
         """), {"org": org, "dataset": dataset_id}).mappings().first()
         resource = db.execute(text("""
             SELECT resource_type FROM authorization_resources
@@ -2974,7 +2974,28 @@ def set_dataset_grant(claims: dict[str, Any], workspace_id: str, dataset_id: str
         if grant_permissions and not any(str(item.get("location_id") or "") == location for item in assigned):
             raise AuthzError("The copy recipient must be assigned to the dataset's branch.")
 
+        # Only the Branch Head can issue these assignments. Serialize changes
+        # for the dataset and touch only copies created by this grant workflow.
+        db.execute(text("""
+            UPDATE working_copy_assignments AS a SET status='revoked', updated_at=now()
+            FROM working_copy_authorization AS wc
+            WHERE wc.organization_id=:org AND wc.source_dataset_id=:dataset
+              AND wc.organization_id=a.organization_id AND wc.working_copy_id=a.working_copy_id
+              AND left(wc.working_copy_id, 6)='wc_dg_'
+              AND a.principal_id=:target AND a.status='active'
+              AND a.assigned_by_principal_id=wc.created_by_principal_id
+        """), {"org": org, "dataset": dataset_id, "target": str(target)})
+        assigned_copy = None
         if grant_permissions:
+            # Reuse the authorized supervisor path, pinning the current READY
+            # version. An employee creating a copy never self-assigns it.
+            assigned_copy = "wc_dg_" + uuid.uuid4().hex[:29]
+            create_working_copy(claims, workspace, dataset_id, assigned_copy, None, db=db)
+            db.execute(text("""
+                INSERT INTO working_copy_assignments
+                    (working_copy_id, organization_id, principal_id, assigned_by_principal_id)
+                VALUES (:copy, :org, :target, :actor)
+            """), {"copy": assigned_copy, "org": org, "target": str(target), "actor": actor})
             db.execute(text("""
                 INSERT INTO resource_grants(organization_id, resource_id, principal_id, permissions)
                 VALUES (:org, :dataset, :target, CAST(:permissions AS jsonb))
@@ -2997,6 +3018,7 @@ def set_dataset_grant(claims: dict[str, Any], workspace_id: str, dataset_id: str
                     "dataset_id": dataset_id, "target_principal_id": str(target),
                     "location_id": location,
                     "permissions": grant_permissions,
+                    "assigned_copy_id": assigned_copy,
                     "operation": "grant" if grant_permissions else "revoke",
                 })})
     return True
@@ -3038,6 +3060,23 @@ def create_working_copy(claims: dict[str, Any], workspace_id: str, dataset_id: s
                 FOR SHARE
             """), {"org": org, "dataset": dataset_id, "principal": principal}).scalar_one_or_none()
             has_copy_grant = "dataset.create_working_copy" in set(grant or [])
+            if has_copy_grant:
+                # Only return a supervisor-assigned snapshot for this principal.
+                # Unassigned legacy grants require a new Branch Head decision.
+                assigned = active_db.execute(text("""
+                    SELECT wc.working_copy_id FROM working_copy_authorization wc
+                    JOIN working_copy_assignments a
+                      ON a.organization_id=wc.organization_id AND a.working_copy_id=wc.working_copy_id
+                    WHERE wc.organization_id=:org AND wc.source_dataset_id=:dataset
+                      AND a.principal_id=:principal AND a.status='active' AND wc.status='active'
+                      AND a.assigned_by_principal_id=wc.created_by_principal_id
+                      AND left(wc.working_copy_id, 6)='wc_dg_'
+                    ORDER BY wc.created_at DESC LIMIT 1 FOR SHARE OF wc, a
+                """), {"org": org, "dataset": dataset_id, "principal": principal}).scalar_one_or_none()
+                if not assigned:
+                    raise PermissionDenied("Ask the Branch Head to renew this working-copy assignment.")
+                return {"working_copy_id": str(assigned), "organization_id": org,
+                        "workspace_id": workspace, "access_mode": "working_copy"}
             has_delegation = False
             if not has_copy_grant and "team_lead" in roles:
                 has_delegation = active_db.execute(text("""

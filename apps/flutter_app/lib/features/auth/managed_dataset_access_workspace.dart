@@ -1313,7 +1313,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
               value: entry.key, child: Text(entry.value, overflow: TextOverflow.ellipsis))).toList(),
             onChanged: (value) => update(() => user = value)),
           const SizedBox(height: 16),
-          const Text('Grant allows this member to create a working copy. Revoke removes the direct grant for future copies. The original stays protected.'),
+          const Text('Grant assigns a working copy of the current version. Revoke removes this direct assignment. The original stays protected.'),
         ])),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
@@ -2202,7 +2202,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
   bool get canDelete => !widget.readOnly && _can('dataset.delete');
   bool get canCopy => !widget.readOnly &&
       _analysisAllowed && !canViewOriginal &&
-      (!widget.memberView || _memberPermissions.contains('dataset.create_working_copy'));
+      (!widget.memberView || _memberPermissions.contains('working_copy.view'));
 
   Widget _action(String label, IconData icon, VoidCallback onTap, {bool active = false}) =>
       OutlinedButton.icon(
@@ -3060,7 +3060,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         _stat('ROWS', (d['row_count'] ?? '—').toString()), _stat('COLUMNS', (d['column_count'] ?? '—').toString()), _stat('VERSION', (d['current_version'] ?? '—').toString()), _stat('STATUS', _displayStatus(d)),
         if (_canShareCopy && _pendingAccessOperations.isEmpty)
           _action('MANAGE COPY ACCESS', Icons.group_outlined, _manageCopyAccess),
-        if (canCopy) _action('COPY DATASET', Icons.copy_outlined, _startWorking, active: true),
+        if (canCopy) _action('OPEN WORKING COPY', Icons.copy_outlined, _startWorking, active: true),
         if (canViewOriginal) ...[
           if (!widget.readOnly && _analysisAllowed)
             _action('OPEN AI ANALYTICS', Icons.auto_awesome, _startWorking, active: true),

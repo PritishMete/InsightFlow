@@ -129,7 +129,7 @@ void main() {
         lessThan(controls.indexOf('if (selected != null)')));
     for (final action in <String>[
       'MANAGER UPLOAD GRANTS', 'REVOKE MANAGER UPLOAD', 'IMPORT CSV',
-      'COPY DATASET', 'DOWNLOAD CSV', 'NEW VERSION', 'SUBMIT PROPOSAL',
+      'OPEN WORKING COPY', 'DOWNLOAD CSV', 'NEW VERSION', 'SUBMIT PROPOSAL',
       'DELETE', 'REQUEST COPY', 'APPROVE', 'REJECT', 'Search managed resources',
     ]) {
       expect(source, contains(action));

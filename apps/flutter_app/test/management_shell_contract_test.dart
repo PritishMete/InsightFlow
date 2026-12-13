@@ -498,7 +498,7 @@ void main() {
     expect(access, contains('bool get canCopy => !widget.readOnly &&'));
     expect(access, contains("_analysisAllowed && !canViewOriginal"));
     expect(access, contains("? _memberPermissions.contains('analysis.run') : widget.canRunAnalysis;"));
-    expect(access, contains("!widget.memberView || _memberPermissions.contains('dataset.create_working_copy')"));
+    expect(access, contains("!widget.memberView || _memberPermissions.contains('working_copy.view')"));
     expect(access, contains("_can('dataset.upload_grants.manage')"));
     expect(access, contains("_can('dataset.copy_requests.review')"));
     expect(access, contains("_can('dataset.proposal.review')"));

@@ -459,6 +459,10 @@ class _GrantDb:
                     "role_id": "manager",
                 }])
             return _Result(scalars=[])
+        if "UPDATE working_copy_assignments" in sql:
+            assert "a.principal_id=:target" in sql and "wc.source_dataset_id=:dataset" in sql
+            assert "'wc_dg_'" in sql and "status='revoked'" in sql
+            return _Result()
         if "INSERT INTO resource_grants" in sql or "DELETE FROM resource_grants" in sql or "INSERT INTO audit_events" in sql:
             return _Result()
         raise AssertionError(f"Unexpected grant query: {sql}")
@@ -840,3 +844,42 @@ def test_optional_branch_role_is_typed_and_scoped(monkeypatch, role, expected):
         assert not check('org', 'other', 'lead', 'east', role_id=role)
         db.execute("UPDATE organizational_assignments SET status='inactive'")
         assert not check('org', 'ws', 'lead', 'east', role_id=role)
+
+
+@pytest.mark.parametrize('recipient_role', ['team_lead', 'data_analyst'])
+def test_head_assigns_and_revokes_only_the_direct_snapshot(monkeypatch, recipient_role):
+    class CopyDb(_GrantDb):
+        def execute(self, statement, params=None):
+            sql = str(statement)
+            if 'working_copy_assignments' in sql:
+                self.calls.append((sql, params))
+                return _Result()
+            return super().execute(statement, params)
+
+    db = CopyDb(target_principal='recipient')
+    copies = []
+    monkeypatch.setattr(supabase_provider, 'SessionLocal', _SessionFactory(db))
+    monkeypatch.setattr(supabase_provider, 'authorization_context', lambda *_: _grantor_context())
+    monkeypatch.setattr(supabase_provider, '_active_assigned_role_rows_for_scope',
+                        lambda conn, org, ws, actor: [{'location_id': 'branch-1',
+                            'role_id': 'branch_head' if actor == 'head-principal' else recipient_role}])
+
+    def pin(claims, workspace, dataset, copy_id, version, **kwargs):
+        assert kwargs['db'] is db and (workspace, dataset, version) == ('workspace-1', 'dataset-1', None)
+        copies.append(copy_id)
+        return {'working_copy_id': copy_id}
+
+    monkeypatch.setattr(supabase_provider, 'create_working_copy', pin)
+    args = ({'uid': 'head'}, 'workspace-1', 'dataset-1', 'recipient-uid')
+    assert supabase_provider.set_dataset_grant(*args, ['dataset.create_working_copy'])
+    assert len(copies) == 1 and copies[0].startswith('wc_dg_')
+    assignments = [p for sql, p in db.calls if 'INSERT INTO working_copy_assignments' in sql]
+    assert assignments == [{'copy': copies[0], 'org': 'org-1', 'target': 'recipient', 'actor': 'head-principal'}]
+    db.calls.clear()
+    assert supabase_provider.set_dataset_grant(*args, [])
+    assert len(copies) == 1
+    [(statement, params)] = [(s, p) for s, p in db.calls if 'UPDATE working_copy_assignments' in s]
+    assert params == {'org': 'org-1', 'dataset': 'dataset-1', 'target': 'recipient'}
+    assert "'wc_dg_'" in statement and "status='revoked'" in statement
+    assert 'a.principal_id=:target' in statement and 'wc.source_dataset_id=:dataset' in statement
+    assert not any('INSERT INTO working_copy_assignments' in s for s, _ in db.calls)
