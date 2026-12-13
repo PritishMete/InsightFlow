@@ -460,6 +460,20 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
     }
   }
 
+  Widget _memberWorkspace({required Widget child}) => Scaffold(
+    backgroundColor: const Color(0xFF0B0D12),
+    appBar: AppBar(
+      title: const Text('My datasets'),
+      actions: [
+        IconButton(tooltip: 'Sign out', icon: const Icon(Icons.logout),
+          onPressed: InsightFlowSupabaseAuthService.signOut),
+      ],
+    ),
+    body: SafeArea(child: SingleChildScrollView(
+      padding: const EdgeInsets.all(16), child: child,
+    )),
+  );
+
   @override
   void didUpdateWidget(covariant _AuthenticatedGate oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -543,11 +557,15 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
             case 'employee':
               authenticatedChild = isRunningInsideOffice
                   ? DataScreen(initialView: 'AI_ANALYTICS', analysisAuthorized: _excelAnalysisAuthorized)
-                  : const DataScreen();
+                  : _memberWorkspace(
+                      child: const ManagedDatasetAccessWorkspace(memberView: true),
+                    );
               break;
             case 'external_viewer':
-              authenticatedChild = const ManagedDatasetAccessWorkspace(
-                readOnly: true,
+              authenticatedChild = _memberWorkspace(
+                child: const ManagedDatasetAccessWorkspace(
+                  readOnly: true,
+                ),
               );
               break;
             default:
