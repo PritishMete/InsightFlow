@@ -56,7 +56,16 @@ _connect_args = (
 )
 
 _engine_pool_options = {}
-if not DATABASE_URL.startswith("sqlite"):
+if os.environ.get("AWS_LAMBDA_FUNCTION_NAME") and DATABASE_URL.startswith("postgresql"):
+    # Frozen Lambda environments otherwise retain idle sessions indefinitely.
+    # Return connections after each checkout and support Supavisor transaction mode.
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.pool import NullPool
+
+    _engine_pool_options["poolclass"] = NullPool
+    if make_url(DATABASE_URL).get_dialect().driver == "psycopg":
+        _connect_args["prepare_threshold"] = None
+elif not DATABASE_URL.startswith("sqlite"):
     # Render/Supabase/Postgres connections can be dropped while the service is
     # idle. Validate a pooled connection before checkout and recycle older
     # connections so ManagementShell never inherits a dead idle socket.
