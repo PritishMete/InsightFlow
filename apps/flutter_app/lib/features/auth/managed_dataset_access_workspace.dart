@@ -2205,8 +2205,10 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       // The catalog only returns this caller's active assignment. The profile
       // endpoint independently checks it again, including after revocation.
       final assigned = selected?['assigned_copy_id']?.toString() ?? '';
-      if (canCopy && assigned.isNotEmpty) {
-        openInsightFlowAnalysis(context, managedWorkingCopyId: assigned, initialView: "AI_ANALYTICS",
+      final ownCopy = selected?['private_copy_id']?.toString() ?? '';
+      final handle = canCopy ? assigned : (canViewOriginal ? ownCopy : '');
+      if (handle.isNotEmpty) {
+        openInsightFlowAnalysis(context, managedWorkingCopyId: handle, initialView: "AI_ANALYTICS",
             authorized: _analysisAllowed && !widget.readOnly);
         return;
       }
