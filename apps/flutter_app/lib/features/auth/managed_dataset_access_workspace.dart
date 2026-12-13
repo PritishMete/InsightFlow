@@ -860,6 +860,8 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       setState(() {
         datasets = ds;
         if (!selectedStillAuthorized) {
+          ++_selectionGeneration;
+          rowsLoading = false;
           selected = null;
           profile = null;
           rows = [];
@@ -867,6 +869,8 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         } else if (refreshedSelected != null) {
           selected = refreshedSelected;
           if (selectedVersionChanged) {
+            ++_selectionGeneration;
+            rowsLoading = false;
             // Do not keep a preview from an older version attached to the
             // refreshed catalogue record.
             profile = null;
@@ -889,7 +893,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       if (!selectedStillAuthorized) {
         RefreshNavigation.write('dataset_selection', null);
       }
-      if (!hadCoreSnapshot && refreshedSelected != null) {
+      if ((!hadCoreSnapshot || selectedVersionChanged) && refreshedSelected != null) {
         // The persisted ID is only a hint. Reopen it only from the freshly
         // fetched authorized dataset list and load its profile anew.
         unawaited(_select(refreshedSelected));
@@ -1241,7 +1245,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
   Future<void> _select(Map<String,dynamic> d) async {
     final id = d['dataset_id']?.toString();
     if (id == null || id.isEmpty || !mounted) return;
-    final selectionGeneration = ++_selectionGeneration;
+    ++_selectionGeneration;
     RefreshNavigation.write('dataset_selection', id);
     setState(() {
       selected = d;
@@ -1252,37 +1256,50 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       rowsError = null;
     });
     if (!canViewOriginal) return;
-    try {
-      final response = await _get('/v1/managed-datasets/' + Uri.encodeComponent(id) + '/profile?preview_limit=5');
-      if (!mounted || selectionGeneration != _selectionGeneration || selected?['dataset_id']?.toString() != id) return;
-      final loadedProfile = response is Map ? Map<String,dynamic>.from(response) : <String,dynamic>{};
-      setState(() { profile = loadedProfile; });
-      await _loadRows();
-    } catch (e) {
-      if (mounted && selectionGeneration == _selectionGeneration && selected?['dataset_id']?.toString() == id) {
-        setState(() { rowsLoading = false; rowsError = _errorMessage(e); });
-      }
-    }
+    await _loadRows();
   }
 
   Future<void> _loadRows() async {
     final id = selected?['dataset_id']?.toString();
-    if (id == null || id.isEmpty || !mounted) return;
+    if (id == null || id.isEmpty || !mounted || !canViewOriginal) return;
     final generation = ++_rowsGeneration;
+    final selection = _selectionGeneration;
+    final requestedOffset = offset;
     final versionId = profile?['version_id']?.toString();
-    setState(() { rowsLoading = true; rowsError = null; });
+    final path = '/v1/managed-datasets/' + Uri.encodeComponent(id);
+    bool current() => mounted && generation == _rowsGeneration &&
+        selection == _selectionGeneration && selected?['dataset_id']?.toString() == id &&
+        requestedOffset == offset && profile?['version_id']?.toString() == versionId;
+    if (!rowsLoading || rowsError != null) setState(() { rowsLoading = true; rowsError = null; });
     try {
-      final q = 'limit=' + pageSize.toString() + '&offset=' + offset.toString() +
+      final q = 'limit=' + pageSize.toString() + '&offset=' + requestedOffset.toString() +
           ((versionId == null || versionId.isEmpty) ? '' : '&version_id=' + Uri.encodeQueryComponent(versionId));
-      final d = await _get('/v1/managed-datasets/' + Uri.encodeComponent(id) + '/rows?' + q);
-      final loaded = ((d as Map?)?['rows'] as List? ?? const []).whereType<Map>().map((e) => Map<String,dynamic>.from(e)).toList();
-      if (mounted && generation == _rowsGeneration && selected?['dataset_id']?.toString() == id && profile?['version_id']?.toString() == versionId) {
-        setState(() { rows = loaded; rowsLoading = false; });
+      final page = await _get(path + '/rows?' + q);
+      if (!current()) return;
+      if (page is! Map || page['dataset_id'] != id || page['rows'] is! List ||
+          page['offset'] != requestedOffset || page['version_id'] == null ||
+          (versionId != null && page['version_id'].toString() != versionId)) {
+        throw StateError('Dataset preview changed. Please reopen the dataset.');
       }
+      final version = page['version_id'].toString();
+      var names = page['column_names'] ?? profile?['column_names'];
+      if (names == null) {
+        // Compatibility with an older server during a rolling deployment.
+        final metadata = await _get(path + '/profile?preview_limit=1&version_id=' + Uri.encodeQueryComponent(version));
+        if (!current()) return;
+        if (metadata is Map && metadata['version_id']?.toString() == version) {
+          names = metadata['column_names'];
+        }
+      }
+      if (names is! List) throw StateError('Dataset columns unavailable. Please retry.');
+      final loaded = (page['rows'] as List).whereType<Map>().map((e) => Map<String,dynamic>.from(e)).toList();
+      setState(() {
+        profile = {'column_names': names, 'row_count': page['row_count'], 'version_id': version};
+        rows = loaded;
+        rowsLoading = false;
+      });
     } catch (e) {
-      if (mounted && generation == _rowsGeneration && selected?['dataset_id']?.toString() == id) {
-        setState(() { rowsLoading = false; rowsError = _errorMessage(e); });
-      }
+      if (current()) setState(() { rowsLoading = false; rowsError = _errorMessage(e); });
     }
   }
 
@@ -1455,9 +1472,9 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     try {
       final result = await _post('/v1/authz/datasets/grants', {'workspace_id': insightFlowWorkspaceId, 'dataset_id': id, 'target_uid': uid, 'permissions': permissions});
       if (result is! Map || result['success'] != true) throw StateError('The server did not confirm the permission change.');
-      if (!mounted) return;
-      await _load();
-      if (!mounted) return;
+      // A direct assignment changes the recipient's copy, not this original.
+      // The next permissions dialog obtains live state from the server.
+      if (!mounted || selected?['dataset_id']?.toString() != id) return;
       _snack(permissions.isEmpty ? 'Dataset access revoked.' : 'Dataset access updated.');
     } catch (e) {
       _snack(e);

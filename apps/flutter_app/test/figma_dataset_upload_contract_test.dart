@@ -83,7 +83,9 @@ void main() {
     expect(source, contains("allowedExtensions: const ['csv']"));
     expect(source, contains("'/v1/managed-datasets/duplicate-check'"));
     expect(source, contains("'/v1/managed-datasets/oracle/uploads'"));
-    expect(source, contains("'/profile?preview_limit=5'"));
+    expect(source, contains("page['column_names']"));
+    expect(source, contains("'/profile?preview_limit=1&version_id='"));
+    expect(source, contains('if (!canViewOriginal) return;'));
     expect(source, contains("'/rows?'"));
     expect(source, contains('unawaited(_select(ds.first))'));
     expect(source, contains('if (!_showAccessControls && error == null)'));

@@ -53,7 +53,9 @@ def _setup_catalogue(monkeypatch, datasets, *, roles=None, denied_ids=None):
 
     denied = set(denied_ids or [])
 
-    def authorize(_claims, _workspace, dataset_id, _action):
+    def authorize(_claims, _workspace, dataset_id, _action, *, read_context, read_session):
+        assert read_context["organization_id"] == "org-test"
+        assert read_session is repo.db
         if dataset_id in denied:
             raise managed_service.AuthzError("not authorized")
         return {"location_id": "branch-test", "location_name": "Test Branch"}
@@ -166,3 +168,34 @@ def test_copy_only_catalogue_includes_safe_status_and_branch_metadata(monkeypatc
     assert item["created_at"] == dataset.created_at.isoformat()
     assert "current_version" not in item
     assert "version_count" not in item
+
+def test_read_scope_rechecks_each_resource_and_tombstone(monkeypatch):
+    import pytest
+    from types import SimpleNamespace
+
+    checked = []
+    context = {"organization_id": "org-test", "workspace_id": "ws", "workspace_authorized": True}
+    session = SimpleNamespace(get=lambda model, key: SimpleNamespace(
+        organization_id="org-test", status="deleted" if key == "gone" else "ready"
+    ))
+
+    def authorize(claims, workspace, dataset_id, action, ctx, *, session):
+        assert ctx is context
+        checked.append((session, dataset_id))
+        if dataset_id == "denied":
+            raise managed_service.AuthzError("out of scope")
+        return {"authorized": True}
+
+    monkeypatch.setattr(managed_service, "_authorize_dataset_in_context", authorize)
+
+    def read(key):
+        return managed_service._authorize_dataset(
+            {}, "ws", key, "dataset.view_original", read_context=context, read_session=session
+        )
+
+    assert read("ok")["authorized"]
+    with pytest.raises(managed_service.AuthzError):
+        read("denied")
+    with pytest.raises(FileNotFoundError):
+        read("gone")
+    assert checked == [(session, key) for key in ("ok", "denied", "gone")]

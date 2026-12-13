@@ -133,7 +133,13 @@ void main() {
     expect(source, contains("datasetResult['content_unchanged'] == true"));
     expect(source, contains('no duplicate data was uploaded'));
     // Dataset naming must not regress the existing authorized dataset actions.
-    expect(source, contains('/profile?preview_limit=5'));
+    expect(source, contains("page['dataset_id'] != id"));
+    expect(source, contains("page['version_id'].toString() != versionId"));
+    expect(source, contains('/profile?preview_limit=1&version_id='));
+    final directGrant = source.substring(source.indexOf('Future<void> _grant('),
+        source.indexOf('Future<void> _download('));
+    expect(directGrant, contains("result['success'] != true"));
+    expect(directGrant, isNot(contains('await _load();')));
     expect(source, contains('Future<void> _select(Map<String,dynamic> d)'));
     expect(source, contains('Future<void> _requestCopy(String datasetId)'));
     expect(source, contains('Future<void> _decideRequest(String requestId, bool approve)'));
