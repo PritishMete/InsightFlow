@@ -275,7 +275,7 @@ def _queue_learning_event(
 # packages so /agentic_command below can optionally use them — see the
 # dataset_id-gated block inside that route for exactly what changed and why
 # it's backward compatible with every existing caller.
-from core.db import SessionLocal, init_db, engine
+from core.db import SessionLocal, init_db, engine, table_columns
 from datasets.repository import DatasetRepository
 from schema_intelligence.routes import schema_intelligence_router
 from query_history.repository import QueryHistoryRepository
@@ -383,12 +383,21 @@ def _verify_required_schema() -> None:
         "principals", "identity_bindings", "organizations", "organization_members",
         "organizational_assignments", "audit_events", *(_REQUIRED_AUTHZ_COLUMNS.keys()),
     }
-    inspector = sqlalchemy_inspect(engine)
-    missing_tables = [name for name in required_tables if not inspector.has_table(name)]
+    if engine.dialect.name == "postgresql":
+        # Supabase + Lambda NullPool: do not reconnect for each table.
+        with engine.connect() as conn:
+            observed = table_columns(conn, required_tables)
+    else:
+        inspector = sqlalchemy_inspect(engine)
+        observed = {
+            name: ({col["name"] for col in inspector.get_columns(name)}
+                   if name in _REQUIRED_AUTHZ_COLUMNS else set())
+            for name in required_tables if inspector.has_table(name)
+        }
+    missing_tables = required_tables.difference(observed)
     missing_columns = [
         name for table, columns in _REQUIRED_AUTHZ_COLUMNS.items()
-        if inspector.has_table(table)
-        for name in columns - {column["name"] for column in inspector.get_columns(table)}
+        for name in columns - observed.get(table, set())
     ]
     if missing_tables or missing_columns:
         raise RuntimeError("Required authorization database schema is incomplete; run the explicit migration command.")
