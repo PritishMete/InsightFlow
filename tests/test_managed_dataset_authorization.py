@@ -240,6 +240,11 @@ def test_owner_rows_preview_returns_first_100_of_100000_after_authorization(monk
             assert version_id == "v1"
             return Version()
 
+        def get_columns_for_version(self, version_pk):
+            from types import SimpleNamespace
+            assert version_pk == "version-pk"
+            return [SimpleNamespace(column_name=name) for name in ("name", "id")]
+
         def get_rows(self, version_pk, limit, offset):
             assert version_pk == "version-pk"
             assert limit == 100
@@ -257,7 +262,7 @@ def test_owner_rows_preview_returns_first_100_of_100000_after_authorization(monk
     monkeypatch.setattr(
         dataset_service,
         "_authorize_dataset",
-        lambda claims, workspace_id, dataset_id, action: {
+        lambda claims, workspace_id, dataset_id, action, *, read_context, read_session: {
             "authorized": True,
             "organization_id": "org-owner",
             "workspace_id": "workspace-owner",
@@ -283,6 +288,8 @@ def test_owner_rows_preview_returns_first_100_of_100000_after_authorization(monk
         offset=0,
     )
 
+    assert result["column_names"] == ["name", "id"]
+    assert result["version_id"] == "v1"
     assert result["row_count"] == 100000
     assert result["column_count"] == 2
     assert result["offset"] == 0
