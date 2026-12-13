@@ -617,4 +617,37 @@ void main() {
     expect(loadFlow, contains('final policySections = _parseAllowedSections(r[0][\'ui_policy\']);'));
 
   });
+
+  test('authorized dataset navigation is independent of team and audit reads', () {
+    final source = File('lib/features/auth/management_shell.dart').readAsStringSync();
+    final flow = source.substring(source.indexOf('Future<void> _loadAll() async'),
+        source.indexOf('void _restoreOnce('));
+    final verified = flow.indexOf('if (roleId.isEmpty || policySections == null)');
+    final enabled = flow.indexOf('loading = false;');
+    final deferred = flow.indexOf('if (_detailsDeferred)');
+    expect(verified, greaterThan(flow.indexOf("request('/overview')")));
+    expect(enabled, greaterThan(verified));
+    expect(deferred, greaterThan(enabled));
+    expect(flow, contains('_detailsDeferred = section == ManagementSection.dataAccess'));
+    for (final read in ["request('/sections')", "request('/people')", '_loadAuditSnapshot()']) {
+      expect(flow.indexOf(read), greaterThan(deferred));
+    }
+    expect(flow, contains('workspace == insightFlowWorkspaceId'));
+    expect(source, contains('if (_detailsDeferred && _needsDetails)'));
+    expect(source, contains('_needsDetails ? _detailsError : null'));
+  });
+
+  test('dataset reconnects cancel stalled reads and preserve authorization boundaries', () {
+    final source = File('lib/features/dashboard/data_screen.dart').readAsStringSync();
+    final profile = source.substring(source.indexOf('Future<Map<String, dynamic>> _loadManagedDatasetProfile()'),
+        source.indexOf('Future<void> analyzeData()'));
+    expect(profile, contains("http.AbortableRequest('GET'"));
+    expect(profile, contains('abort.complete()'));
+    expect(profile, contains('client.close()'));
+    expect(profile, contains('attempt < 2'));
+    expect(profile, contains('const transient = {502, 503, 504}'));
+    expect(profile, contains('RefreshNavigation.scope != scopeAtStart'));
+    expect('checkWorkspace();'.allMatches(profile), hasLength(2));
+    expect(profile, contains('response.statusCode == 401 || response.statusCode == 403'));
+  });
 }
