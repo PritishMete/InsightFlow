@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import '../lib/core/auth/oauth_callback_cleanup_logic.dart';
 import '../lib/core/auth/supabase_auth_service.dart';
 
 void main() {
@@ -71,10 +72,18 @@ void main() {
   test('OAuth callback errors are handled from query and fragment redirects', () {
     final source = File('lib/features/auth/auth_gate.dart').readAsStringSync();
 
-    expect(source, contains('Uri.base.queryParameters'));
-    expect(source, contains('Uri.splitQueryString'));
-    expect(source, contains("error == 'access_denied'"));
-    expect(source, contains('Google sign-in was cancelled.'));
+    expect(source, contains('insightFlowRedirectError(Uri.base)'));
+    for (final separator in ['?', '#']) {
+      String? message(String params) => insightFlowRedirectError(
+            Uri.parse('https://example.com/$separator$params'),
+          );
+      expect(message('error=user_cancelled'), contains('Google sign-in was cancelled.'));
+      expect(message('error=access_denied'), contains('cancelled or denied'));
+      expect(
+        message('error=access_denied&error_code=otp_expired'),
+        contains('Send magic link'),
+      );
+    }
   });
 
   test('Excel add-in manifest uses Cloudflare Pages for every runtime URL', () {
