@@ -106,6 +106,8 @@ class ManagementShell extends StatefulWidget {
 }
 
 class _ManagementShellState extends State<ManagementShell> {
+  // Keep in-flight transfers attached across responsive layout changes.
+  final _datasetPanelKey = GlobalKey();
   ManagementSection _section = ManagementSection.overview;
   ManagementSection get section => _section;
   set section(ManagementSection value) {
@@ -884,7 +886,7 @@ class _ManagementShellState extends State<ManagementShell> {
     if (locations.isEmpty || people.isEmpty) { feedback(StateError('An active location and person are required.')); return; }
     var location = selectedLocation ?? locations.first['location_id'].toString();
     var principal = people.first['principal_id'].toString();
-    final active = people.where((p) => p['status'] == 'active').toList();
+    final active = _uniquePeople(people.where((p) => p['status'] == 'active' && p['principal_id'] != null));
     if (active.isEmpty) { feedback(StateError('No active people are available.')); return; }
     principal = active.first['principal_id'].toString();
     final ok = await showDialog<bool>(context: context, builder: (c) => StatefulBuilder(builder: (c, set) => _ManagementGlassDialog(
@@ -913,7 +915,7 @@ class _ManagementShellState extends State<ManagementShell> {
   }
 
   Future<void> assignTeamLead() async {
-    final active = people.where((p) => p['status'] == 'active').toList();
+    final active = _uniquePeople(people.where((p) => p['status'] == 'active' && p['principal_id'] != null));
     final managerRequest = _canUi('team_lead.request') && !_canUi('team_lead.assign');
     if (locations.isEmpty || sections.isEmpty || active.isEmpty) { feedback(StateError('An active location, section, and person are required.')); return; }
     var location = selectedLocation ?? locations.first['location_id'].toString();
@@ -963,6 +965,9 @@ class _ManagementShellState extends State<ManagementShell> {
   Future<void> reporting(Map<String, dynamic> a) async {
     final candidates = assignments.where((x) =>
       x['status'] == 'active' && x['location_id'] == a['location_id'] &&
+      x['principal_id'] != a['principal_id'] &&
+      (x['role_id'] != 'team_lead' || (x['section_id'] != null &&
+          (a['section_id'] == null || x['section_id'] == a['section_id']))) &&
       x['assignment_id'] != a['assignment_id'] && level(x['role_id']) > level(a['role_id'])).toList();
     String? parent = a['reports_to_assignment_id']?.toString();
     final ok = await showDialog<bool>(context: context, builder: (c) => StatefulBuilder(builder: (c, set) => _ManagementGlassDialog(
@@ -972,7 +977,7 @@ class _ManagementShellState extends State<ManagementShell> {
         decoration: const InputDecoration(labelText: 'Reports to'),
         items: [
           const DropdownMenuItem<String?>(value: null, child: Text('No direct reporting target')),
-          ...candidates.map((x) => DropdownMenuItem<String?>(value: x['assignment_id'].toString(), child: Text('${x['employee_id']} · ${x['role_id']}'))),
+          ...candidates.map((x) => DropdownMenuItem<String?>(value: x['assignment_id'].toString(), child: Text([x['employee_id'], _roleLabel(x['role_id'].toString()), x['section_name']].whereType<String>().join(' · ')))),
         ],
         onChanged: (v) => set(() => parent = v),
       ),
@@ -1266,7 +1271,7 @@ class _ManagementShellState extends State<ManagementShell> {
         (item['status']?.toString().toLowerCase() ?? '') == 'active').length;
     final metrics = <(String, String, IconData)>[
       if (teamWorkspace) ...[
-        ('Assigned people', people.length.toString(), Icons.groups_outlined),
+        ('Assigned people', _uniquePeople(people).length.toString(), Icons.groups_outlined),
         ('Active people', activePeople.toString(), Icons.verified_user_outlined),
         ('Active assignments', activeAssignments.toString(), Icons.assignment_turned_in_outlined),
       ] else ...[
@@ -1448,7 +1453,7 @@ class _ManagementShellState extends State<ManagementShell> {
     final summary = overview['summary'] is Map
         ? Map<String, dynamic>.from(overview['summary'] as Map)
         : <String, dynamic>{};
-    final peopleCount = _overviewCount(summary['total_people'], people.length);
+    final peopleCount = _uniquePeople(people).length;
     final locationCount = _overviewCount(summary['location_count'], locations.length);
     final sectionCount = _overviewCount(summary['section_count'], sections.length);
     final activeCount = assignments
@@ -1550,7 +1555,7 @@ class _ManagementShellState extends State<ManagementShell> {
           ]),
         );
 
-    final teamRows = people.take(5).map((person) {
+    final teamRows = _uniquePeople(people).take(5).map((person) {
       final name = person['full_name']?.toString().trim().isNotEmpty == true
           ? person['full_name'].toString()
           : (person['email']?.toString() ?? 'Profile incomplete');
@@ -2007,7 +2012,7 @@ class _ManagementShellState extends State<ManagementShell> {
             stat('Branches / locations', locations.length, Icons.apartment_rounded, const Color(0xFF66DFE8)),
             stat('Operational sections', sections.length, Icons.account_tree_outlined, const Color(0xFFA995FF)),
             stat('Active assignments', assignments.where((a) => a['status'] == 'active').length, Icons.verified_user_outlined, const Color(0xFF78DEAF)),
-            stat('Team members', people.length, Icons.groups_2_outlined, const Color(0xFF78DEAF)),
+            stat('Team members', _uniquePeople(people).length, Icons.groups_2_outlined, const Color(0xFF78DEAF)),
           ]);
         }),
         const SizedBox(height: 16),
@@ -2241,13 +2246,29 @@ class _ManagementShellState extends State<ManagementShell> {
       ],
     );
   }
+  // Directory totals count people. Preserve distinct sections for filtering
+  // and assignment operations, even when one lead covers several sections.
+  List<Map<String, dynamic>> _uniquePeople(Iterable<Map<String, dynamic>> rows) {
+    final byId = <Object, Map<String, dynamic>>{};
+    for (final row in rows) {
+      final id = row['principal_id'] ?? row['employee_id'] ?? row;
+      final current = byId[id];
+      if (current == null ||
+          (current['status'] != 'active' && row['status'] == 'active') ||
+          (current['status'] == row['status'] && current['section_id'] == null && row['section_id'] != null)) {
+        byId[id] = row;
+      }
+    }
+    return byId.values.toList(growable: false);
+  }
+
   Widget peopleView() {
     final query = search.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
     final roleOptions = people.map((p) => p['role_id']?.toString() ?? '').where((v) => v.isNotEmpty).toSet().toList()..sort();
     final locationOptions = List<Map<String, dynamic>>.from(locations)..sort((a,b) => (a['name']?.toString() ?? '').compareTo(b['name']?.toString() ?? ''));
     final sectionOptions = sections.where((item) => selectedLocation == null || item['location_id']?.toString() == selectedLocation).toList()..sort((a,b) => (a['name']?.toString() ?? '').compareTo(b['name']?.toString() ?? ''));
-    final activeCount = people.where((p) => (p['status']?.toString().toLowerCase() ?? '') == 'active').length;
-    final assignedCount = people.where((p) {
+    final activeCount = _uniquePeople(people).where((p) => (p['status']?.toString().toLowerCase() ?? '') == 'active').length;
+    final assignedCount = _uniquePeople(people).where((p) {
       final l = p['location_name']?.toString().trim() ?? '', sec = p['section_name']?.toString().trim() ?? '';
       return l.isNotEmpty && l.toLowerCase() != 'unassigned' && sec.isNotEmpty && sec.toLowerCase() != 'unassigned';
     }).length;
@@ -2256,14 +2277,14 @@ class _ManagementShellState extends State<ManagementShell> {
       final expiry = DateTime.tryParse(item['expires_at']?.toString() ?? '');
       return status == 'invited' && (expiry == null || !expiry.isBefore(DateTime.now()));
     }).length;
-    final filtered = people.where((p) {
+    final filtered = _uniquePeople(people.where((p) {
       final fields = [p['full_name'],p['email'],p['employee_id'],p['role_id'],p['location_name'],p['section_name'],p['status']].whereType<Object>().map((v) => v.toString().toLowerCase().trim());
       if (query.isNotEmpty && !fields.any((v) => v.contains(query))) return false;
       if (selectedLocation != null && p['location_id']?.toString() != selectedLocation) return false;
       if (selectedSection != null && p['section_id']?.toString() != selectedSection) return false;
       if (selectedRole != null && p['role_id']?.toString() != selectedRole) return false;
       return true;
-    }).toList();
+    }));
     final hasFilters = search.trim().isNotEmpty || selectedLocation != null || selectedSection != null || selectedRole != null;
 
     Widget metric(String label, int value, IconData icon, Color accent) => Container(
@@ -2297,7 +2318,7 @@ class _ManagementShellState extends State<ManagementShell> {
             Container(width:44,height:44,alignment:Alignment.center,decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xFFA995FF),Color(0xFF66DFE8)]),borderRadius:BorderRadius.circular(13)),child:Text(initials.isEmpty?'?':initials,style:const TextStyle(color:Colors.white,fontSize:13,fontWeight:FontWeight.w800))),
             const SizedBox(width:11),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
               Text(displayName,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFFF3F5FA),fontSize:14,fontWeight:FontWeight.w700)),
-              const SizedBox(height:4),Text(email.isEmpty?'Email not available':email,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFFA6B0C3),fontSize:11)),
+              const SizedBox(height:4),Text(email.isEmpty ? (p['email_verified'] == true ? 'Email verified' : 'Email not verified') : email,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFFA6B0C3),fontSize:11)),
               if(employeeId.isNotEmpty)...[const SizedBox(height:4),Text(employeeId,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFFA6B0C3),fontSize:10,fontFamily:'monospace'))],
             ])),const SizedBox(width:8),_statusDot(status),
           ]),
@@ -2332,7 +2353,7 @@ class _ManagementShellState extends State<ManagementShell> {
       LayoutBuilder(builder:(context,c){
         final columns=c.maxWidth<520?2:4,gap=10.0,width=(c.maxWidth-gap*(columns-1))/columns;
         return Wrap(spacing:gap,runSpacing:gap,children:[
-          SizedBox(width:width,child:metric('Total people',people.length,Icons.groups_2_outlined,const Color(0xFF66DFE8))),
+          SizedBox(width:width,child:metric('Total people',_uniquePeople(people).length,Icons.groups_2_outlined,const Color(0xFF66DFE8))),
           SizedBox(width:width,child:metric('Active members',activeCount,Icons.verified_user_outlined,const Color(0xFF78DEAF))),
           SizedBox(width:width,child:metric('Assigned',assignedCount,Icons.account_tree_outlined,const Color(0xFFA995FF))),
           SizedBox(width:width,child:metric('Pending invitations',pendingCount,Icons.mark_email_unread_outlined,const Color(0xFF78DEAF))),
@@ -2355,7 +2376,7 @@ class _ManagementShellState extends State<ManagementShell> {
         }),
         if(hasFilters)Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed: () => setState(() { search = ''; selectedLocation = null; selectedSection = null; selectedRole = null; }),icon:const Icon(Icons.filter_alt_off_rounded,size:16),label:const Text('Clear search and filters'))),
       ])),
-      const SizedBox(height:14),Row(children:[const Expanded(child:Text('Team members',style:TextStyle(color:Color(0xFFF3F5FA),fontSize:15,fontWeight:FontWeight.w700))),Text('\${filtered.length} shown',style:const TextStyle(color:Color(0xFFA6B0C3),fontSize:11))]),const SizedBox(height:10),
+      const SizedBox(height:14),Row(children:[const Expanded(child:Text('Team members',style:TextStyle(color:Color(0xFFF3F5FA),fontSize:15,fontWeight:FontWeight.w700))),Text('${filtered.length} shown',style:const TextStyle(color:Color(0xFFA6B0C3),fontSize:11))]),const SizedBox(height:10),
       if(people.isEmpty)surface(const Padding(padding:EdgeInsets.symmetric(vertical:32,horizontal:16),child:Column(children:[Icon(Icons.groups_outlined,size:32,color:Color(0xFF66DFE8)),SizedBox(height:11),Text('No people yet',style:TextStyle(color:Color(0xFFF3F5FA),fontWeight:FontWeight.w700)),SizedBox(height:6),Text('Invited team members will appear here after they join your workspace.',textAlign:TextAlign.center,style:TextStyle(color:Color(0xFFA6B0C3),fontSize:12,height:1.5))])))
       else if(filtered.isEmpty)surface(Padding(padding:const EdgeInsets.all(28),child:Column(children:[const Icon(Icons.search_off_rounded,size:29,color:Color(0xFF66DFE8)),const SizedBox(height:10),Text(query.isNotEmpty?'No people match your search':'No people match these filters',style:const TextStyle(color:Color(0xFFF3F5FA),fontWeight:FontWeight.w700)),const SizedBox(height:6),const Text('Try a different search or update your branch, section, and role filters.',textAlign:TextAlign.center,style:TextStyle(color:Color(0xFFA6B0C3),fontSize:12),),TextButton.icon(onPressed: () => setState(() { search = ''; selectedLocation = null; selectedSection = null; selectedRole = null; }),icon:const Icon(Icons.filter_alt_off_rounded,size:16),label:const Text('Clear search and filters'))])))
       else LayoutBuilder(builder:(context,c){
@@ -2442,8 +2463,8 @@ class _ManagementShellState extends State<ManagementShell> {
       const SizedBox(height:8),
       if(audit.isEmpty)surface(const Padding(padding:EdgeInsets.symmetric(vertical:22,horizontal:12),child:Column(children:[Icon(Icons.history_toggle_off_rounded,color:_figmaMuted,size:30),SizedBox(height:10),Text('No activity to show yet',style:TextStyle(color:_figmaText,fontWeight:FontWeight.w700)),SizedBox(height:5),Text('Important organization activity will appear here when available.',textAlign:TextAlign.center,style:TextStyle(color:_figmaMuted,fontSize:12))])))
       else if(filtered.isEmpty)surface(Padding(padding:const EdgeInsets.all(22),child:Column(children:[const Text('No activity matches your search or filters.',textAlign:TextAlign.center,style:TextStyle(color:_figmaMuted)),TextButton(onPressed:()=>setState(() { auditSearch = ''; auditCategory = null; }),child:const Text('Clear search and filters'))])))
-      else Column(children:filtered.map((e){final action=e['action']?.toString()??'Activity';final outcome=e['outcome']?.toString().trim()??'';final contextLabel=_auditContext(e);return Padding(padding:const EdgeInsets.only(bottom:9),child:Material(color:Colors.transparent,child:InkWell(borderRadius:BorderRadius.circular(15),onTap:()=>_showAuditDetails(e),child:_glassRow(padding:const EdgeInsets.all(14),child:LayoutBuilder(builder:(context,c){final primary=Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(_auditActionLabel(action),style:const TextStyle(color:_figmaText,fontSize:14,fontWeight:FontWeight.w700)),const SizedBox(height:6),Text('By \${_auditActor(e)}',style:const TextStyle(color:_figmaMuted,fontSize:12)),if(contextLabel.isNotEmpty)...[const SizedBox(height:4),Text(contextLabel,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(color:_figmaMuted,fontSize:11))]]);final time=Text(_auditTimestamp(e['created_at']),style:const TextStyle(color:_figmaMuted,fontSize:11));final result=Text(outcome.isEmpty?'Result unavailable':_auditActionLabel(outcome),style:TextStyle(color:outcome.toLowerCase()=='succeeded'?TechColors.statusGreen:_figmaMuted,fontSize:11,fontWeight:FontWeight.w600));return c.maxWidth<480?Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[primary,const SizedBox(height:9),time,const SizedBox(height:4),result,const SizedBox(height:5),const Align(alignment:Alignment.centerRight,child:Icon(Icons.chevron_right_rounded,color:_figmaMuted))]):Row(children:[Expanded(child:primary),const SizedBox(width:14),SizedBox(width:145,child:Column(crossAxisAlignment:CrossAxisAlignment.end,children:[time,const SizedBox(height:5),result]))]);})))));}).toList()),
-      const SizedBox(height:4),Text('\${filtered.length} of \${audit.length} activities',textAlign:TextAlign.end,style:const TextStyle(color:_figmaMuted,fontSize:10)),
+      else Column(children:filtered.map((e){final action=e['action']?.toString()??'Activity';final outcome=e['outcome']?.toString().trim()??'';final contextLabel=_auditContext(e);return Padding(padding:const EdgeInsets.only(bottom:9),child:Material(color:Colors.transparent,child:InkWell(borderRadius:BorderRadius.circular(15),onTap:()=>_showAuditDetails(e),child:_glassRow(padding:const EdgeInsets.all(14),child:LayoutBuilder(builder:(context,c){final primary=Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(_auditActionLabel(action),style:const TextStyle(color:_figmaText,fontSize:14,fontWeight:FontWeight.w700)),const SizedBox(height:6),Text('By ${_auditActor(e)}',style:const TextStyle(color:_figmaMuted,fontSize:12)),if(contextLabel.isNotEmpty)...[const SizedBox(height:4),Text(contextLabel,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(color:_figmaMuted,fontSize:11))]]);final time=Text(_auditTimestamp(e['created_at']),style:const TextStyle(color:_figmaMuted,fontSize:11));final result=Text(outcome.isEmpty?'Result unavailable':_auditActionLabel(outcome),style:TextStyle(color:outcome.toLowerCase()=='succeeded'?TechColors.statusGreen:_figmaMuted,fontSize:11,fontWeight:FontWeight.w600));return c.maxWidth<480?Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[primary,const SizedBox(height:9),time,const SizedBox(height:4),result,const SizedBox(height:5),const Align(alignment:Alignment.centerRight,child:Icon(Icons.chevron_right_rounded,color:_figmaMuted))]):Row(children:[Expanded(child:primary),const SizedBox(width:14),SizedBox(width:145,child:Column(crossAxisAlignment:CrossAxisAlignment.end,children:[time,const SizedBox(height:5),result]))]);})))));}).toList()),
+      const SizedBox(height:4),Text('${filtered.length} of ${audit.length} activities',textAlign:TextAlign.end,style:const TextStyle(color:_figmaMuted,fontSize:10)),
     ]);
   }
     Widget _auditSkeleton() {
@@ -3095,7 +3116,7 @@ class _ManagementShellState extends State<ManagementShell> {
           if(invitationSearch.isNotEmpty||invitationStatus!=null)Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed: () => setState(() { invitationSearch = ''; invitationStatus = null; }),icon:const Icon(Icons.filter_alt_off_rounded,size:16),label:const Text('Clear search and filters'))),
         ]);
       })),
-      const SizedBox(height:14),Row(children:[const Expanded(child:Text('Invitation activity',style:TextStyle(color:Color(0xFFF3F5FA),fontSize:15,fontWeight:FontWeight.w700))),Text('\${filtered.length} shown',style:const TextStyle(color:Color(0xFFA6B0C3),fontSize:11))]),const SizedBox(height:10),
+      const SizedBox(height:14),Row(children:[const Expanded(child:Text('Invitation activity',style:TextStyle(color:Color(0xFFF3F5FA),fontSize:15,fontWeight:FontWeight.w700))),Text('${filtered.length} shown',style:const TextStyle(color:Color(0xFFA6B0C3),fontSize:11))]),const SizedBox(height:10),
       if(invitations.isEmpty)surface(const Padding(padding:EdgeInsets.symmetric(vertical:32,horizontal:16),child:Column(children:[Icon(Icons.mark_email_unread_outlined,size:32,color:Color(0xFF66DFE8)),SizedBox(height:11),Text('No invitations yet',style:TextStyle(color:Color(0xFFF3F5FA),fontWeight:FontWeight.w700)),SizedBox(height:6),Text('New invitations will appear here with their role, sender, and expiry details.',textAlign:TextAlign.center,style:TextStyle(color:Color(0xFFA6B0C3),fontSize:12,height:1.5))])))
       else if(filtered.isEmpty)surface(Padding(padding:const EdgeInsets.all(28),child:Column(children:[const Icon(Icons.search_off_rounded,size:29,color:Color(0xFF66DFE8)),const SizedBox(height:10),Text(invitationSearch.isNotEmpty?'No invitations match your search':'No invitations match the selected status',style:const TextStyle(color:Color(0xFFF3F5FA),fontWeight:FontWeight.w700)),const SizedBox(height:6),const Text('Try a different search or clear the selected filters.',textAlign:TextAlign.center,style:TextStyle(color:Color(0xFFA6B0C3),fontSize:12),),TextButton.icon(onPressed: () => setState(() { invitationSearch = ''; invitationStatus = null; }),icon:const Icon(Icons.filter_alt_off_rounded,size:16),label:const Text('Clear search and filters'))])))
       else ...filtered.map((item){
@@ -3173,6 +3194,7 @@ class _ManagementShellState extends State<ManagementShell> {
       case ManagementSection.people: return peopleView();
       case ManagementSection.invitations: return invitationView();
       case ManagementSection.dataAccess: return ManagedDatasetAccessWorkspace(
+        key: _datasetPanelKey,
         readOnly: _uiPolicy()['read_only'] == true,
         canRunAnalysis: _canUi('analysis.run'),
         capabilities: _uiCapabilities(),
@@ -4647,7 +4669,7 @@ class _ManagementShellState extends State<ManagementShell> {
         if (value.isNotEmpty) return value;
       }
     }
-    return 'ACME';
+    return 'My';
   }
 
   String _figmaActorFirstName() {
@@ -4656,7 +4678,14 @@ class _ManagementShellState extends State<ManagementShell> {
       final raw = (actor['full_name'] ?? actor['name'] ?? '').toString().trim();
       if (raw.isNotEmpty) return raw.split(RegExp(r'\s+')).first;
     }
-    return 'Alex';
+    if (actor is Map && actor['principal_id'] != null) {
+      for (final person in people) {
+        if (person['principal_id'] != actor['principal_id']) continue;
+        final name = person['full_name']?.toString().trim() ?? '';
+        if (name.isNotEmpty) return name.split(RegExp(r'\s+')).first;
+      }
+    }
+    return 'there';
   }
 
   String _figmaDatasetName(Map<String, dynamic> dataset) {
@@ -4668,32 +4697,7 @@ class _ManagementShellState extends State<ManagementShell> {
   }
 
   List<Map<String, dynamic>> _figmaDatasetSlots() {
-    const fallbacks = <Map<String, dynamic>>[
-      {
-        'dataset_name': 'Revenue · Q3 2026',
-        'row_count': '24,860',
-        'column_count': '12',
-        'status': 'ready',
-      },
-      {
-        'dataset_name': 'Customer behavior',
-        'row_count': '18,204',
-        'column_count': '18',
-        'status': 'ready',
-      },
-      {
-        'dataset_name': 'Marketing performance',
-        'row_count': '9,612',
-        'column_count': '9',
-        'status': 'ready',
-      },
-    ];
-    return List<Map<String, dynamic>>.generate(
-      3,
-      (index) => index < workspaceDatasets.length
-          ? workspaceDatasets[index]
-          : Map<String, dynamic>.from(fallbacks[index]),
-    );
+    return workspaceDatasets.take(3).toList(growable: false);
   }
 
   VoidCallback? _figmaSectionTap(ManagementSection target) {
@@ -4819,7 +4823,7 @@ class _ManagementShellState extends State<ManagementShell> {
 
   Widget _buildFigmaDesktopSidebar() {
     final organizationLabel = '${_figmaOrganizationName().toUpperCase()} WORKSPACE';
-    final datasetCount = workspaceDatasets.isEmpty ? 8 : workspaceDatasets.length;
+    final datasetCount = workspaceDatasets.length;
     final navigation = _figmaNavigationItems();
     return Positioned(
       left: 0,
@@ -4900,7 +4904,7 @@ class _ManagementShellState extends State<ManagementShell> {
               left: 31,
               bottom: 190,
               child: Text(
-                'Pro workspace',
+                'Dataset access',
                 style: TextStyle(
                   color: _figmaText,
                   fontSize: 13,
@@ -4914,7 +4918,7 @@ class _ManagementShellState extends State<ManagementShell> {
               bottom: 160,
               width: 150,
               child: Text(
-                '$datasetCount of 20 datasets used',
+                '$datasetCount in catalog',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -4928,9 +4932,9 @@ class _ManagementShellState extends State<ManagementShell> {
               left: 31,
               bottom: 128,
               child: GestureDetector(
-                onTap: _figmaSectionTap(ManagementSection.organization),
+                onTap: _figmaSectionTap(ManagementSection.dataAccess),
                 child: const Text(
-                  'Manage plan ↗',
+                  'View datasets ↗',
                   style: TextStyle(
                     color: _figmaViolet,
                     fontSize: 12,
@@ -5201,12 +5205,14 @@ class _ManagementShellState extends State<ManagementShell> {
               ),
             ),
           ),
-          const Positioned(
+          Positioned(
             left: 23,
             top: 127,
             child: Text(
-              '● Ready to analyze',
-              style: TextStyle(
+              dataset['status']?.toString().toLowerCase() == 'ready'
+                  ? '● Ready to analyze'
+                  : (dataset['status']?.toString() ?? 'View access details'),
+              style: const TextStyle(
                 color: _figmaPrimary,
                 fontSize: 12,
                 height: 1.45,
@@ -5223,11 +5229,14 @@ class _ManagementShellState extends State<ManagementShell> {
     final datasetX = 359 + extra * 0.3;
     final statusX = 623 + extra * 0.5;
     final updatedX = 799 + extra * 0.7;
-    const rows = <(String, String, String)>[
-      ('Revenue growth drivers', 'Revenue · Q3 2026', '2 min ago'),
-      ('Regional performance', 'Revenue · Q3 2026', '1 hour ago'),
-      ('Customer retention', 'Revenue · Q3 2026', 'Yesterday'),
-    ];
+    // Only show analysis entries confirmed by the workspace service.
+    final rows = audit.where((event) => event['action'] == 'analysis.run' &&
+        event['outcome'] == 'succeeded' && event['dataset_name'] != null)
+        .take(3).map((event) => (
+          event['analysis_name']?.toString() ?? 'Analysis',
+          event['dataset_name'].toString(),
+          event['created_at']?.toString().split('T').first ?? '—',
+        )).toList();
     return Container(
       width: width,
       height: 296,
@@ -5287,6 +5296,8 @@ class _ManagementShellState extends State<ManagementShell> {
               style: TextStyle(color: _figmaMuted, fontSize: 11, height: 1.45),
             ),
           ),
+          if (rows.isEmpty)
+            const Positioned(left: 23, top: 120, child: Text('No recent analyses to show', style: TextStyle(color: _figmaMuted))),
           for (final y in const [95.0, 155.0, 215.0])
             Positioned(
               left: 23,
@@ -5362,7 +5373,7 @@ class _ManagementShellState extends State<ManagementShell> {
     final contentWidth = 1160 + viewportWidth - _figmaWorkspaceWidth;
     final cardWidth = (contentWidth - 48) / 3;
     final datasets = _figmaDatasetSlots();
-    final datasetCount = workspaceDatasets.isEmpty ? 8 : workspaceDatasets.length;
+    final datasetCount = workspaceDatasets.length;
     return Stack(
       children: [
         Positioned(
@@ -5370,7 +5381,7 @@ class _ManagementShellState extends State<ManagementShell> {
           top: 112,
           width: 520,
           child: Text(
-            'Good morning, ${_figmaActorFirstName()}',
+            'Welcome, ${_figmaActorFirstName()}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
@@ -5491,7 +5502,7 @@ class _ManagementShellState extends State<ManagementShell> {
           left: 248,
           top: 468,
           child: Text(
-            '$datasetCount datasets  ·  Updated just now',
+            '$datasetCount in your catalog',
             style: const TextStyle(
               color: _figmaMuted,
               fontSize: 12,
@@ -5519,6 +5530,8 @@ class _ManagementShellState extends State<ManagementShell> {
             ),
           ),
         ),
+        if (datasets.isEmpty)
+          const Positioned(left: 248, top: 504, child: Text('No datasets to show in this catalog', style: TextStyle(color: _figmaMuted))),
         for (var index = 0; index < datasets.length; index++)
           Positioned(
             left: 248 + index * (cardWidth + 24),
@@ -5894,7 +5907,7 @@ class _ManagementShellState extends State<ManagementShell> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Good morning, ${_figmaActorFirstName()}',
+            'Welcome, ${_figmaActorFirstName()}',
             style: const TextStyle(
               color: _figmaText,
               fontSize: 30,
@@ -5999,6 +6012,8 @@ class _ManagementShellState extends State<ManagementShell> {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
+                if (datasets.isEmpty)
+                  const Text('No datasets to show in this catalog', style: TextStyle(color: _figmaMuted)),
                 for (var index = 0; index < datasets.length; index++) ...[
                   _figmaDatasetCard(datasets[index]),
                   if (index != datasets.length - 1) const SizedBox(width: 24),
