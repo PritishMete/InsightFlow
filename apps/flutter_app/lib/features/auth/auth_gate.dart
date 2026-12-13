@@ -490,6 +490,7 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
         error: true,
         actionLabel: 'Retry',
         onAction: _refresh,
+            allowSignOut: true,
       );
     }
 
@@ -522,6 +523,7 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
             error: true,
             actionLabel: 'RETRY AUTHORIZATION',
             onAction: _refresh,
+            allowSignOut: true,
           );
         } else {
           if (kIsWeb && !isRunningInsideOffice) {
@@ -581,6 +583,7 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
           error: true,
           actionLabel: 'Retry',
           onAction: _refresh,
+            allowSignOut: true,
         );
       case InsightFlowOnboardingState.authoritativeDenial:
         return _FigmaAuthStatusScaffold(
@@ -608,6 +611,7 @@ class _FigmaAuthStatusScaffold extends StatelessWidget {
     this.error = false,
     this.actionLabel,
     this.onAction,
+    this.allowSignOut = false,
   });
 
   static const double _desktopBreakpoint = 1280;
@@ -632,6 +636,7 @@ class _FigmaAuthStatusScaffold extends StatelessWidget {
   final bool error;
   final String? actionLabel;
   final VoidCallback? onAction;
+  final bool allowSignOut;
 
   @override
   Widget build(BuildContext context) {
@@ -854,6 +859,12 @@ class _FigmaAuthStatusScaffold extends StatelessWidget {
               ),
             ),
           ],
+          if (allowSignOut)
+            TextButton.icon(
+              onPressed: InsightFlowSupabaseAuthService.signOut,
+              icon: const Icon(Icons.logout),
+              label: const Text('Sign out'),
+            ),
           if (actionLabel != null && onAction != null) ...[
             const SizedBox(height: 20),
             SizedBox(
