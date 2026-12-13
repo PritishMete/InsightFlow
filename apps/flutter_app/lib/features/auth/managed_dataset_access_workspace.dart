@@ -1275,6 +1275,80 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
   bool get _canShareCopy => !widget.readOnly && !widget.memberView &&
       _can('dataset.authorize_copy') && selected?['status'] == 'ready';
 
+  Future<void> _copyControls() async {
+    final dataset = selected;
+    final id = dataset?['dataset_id']?.toString() ?? '';
+    if (dataset == null || id.isEmpty || widget.readOnly || widget.memberView ||
+        dataset['copy_controls'] != true || _pendingAccessOperations.isNotEmpty) return;
+    final path = '/v1/managed-datasets/' + Uri.encodeComponent(id) + '/copy-controls';
+    final operation = 'copy-controls:$id';
+    final workspace = insightFlowWorkspaceId;
+    bool current() => mounted && selected?['dataset_id'] == id &&
+        insightFlowWorkspaceId == workspace && !widget.readOnly;
+    setState(() { _pendingAccessOperations.add(operation); });
+    try {
+      final response = await _post(path, {'workspace_id': workspace, 'kind': 'list'});
+      if (!current()) return;
+      final options = ((response as Map)['choices'] as List).whereType<Map>().toList();
+      if (options.isEmpty) {
+        _snack('No eligible team members for this dataset.');
+        return;
+      }
+      final chosen = await showDialog<Map>(context: context, builder: (dialog) => AlertDialog(
+        title: const Text('Copy permissions'),
+        content: SizedBox(width: 490, child: SingleChildScrollView(child: Column(
+          mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(_name(dataset), style: const TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          const Text('Each permission applies to one recipient on this dataset. The original stays protected.'),
+          for (final kind in ['copy', 'delegate'])
+            if (options.any((o) => o['kind'] == kind)) ...[
+              const SizedBox(height: 16),
+              Text(kind == 'copy' ? 'Copies you can manage' : 'Who can manage copies',
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              for (final o in options.where((item) => item['kind'] == kind)) ...[
+                const Divider(),
+                ListTile(contentPadding: EdgeInsets.zero,
+                  title: Text((kind == 'copy' ? o['member'] : o['name']).toString()),
+                  subtitle: Text(kind == 'copy'
+                      ? (o['active'] == true ? 'Assigned by you' : 'No copy assigned by you')
+                      : 'For ${o["member"]}'),
+                  trailing: OutlinedButton(
+                    onPressed: () => Navigator.pop(dialog, o),
+                    child: Text(o['active'] == true ? 'Revoke' : (kind == 'copy' ? 'Grant' : 'Authorize')),
+                  )),
+              ],
+            ],
+        ]))),
+        actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Close'))],
+      ));
+      if (chosen == null || !current()) return;
+      final delegate = chosen['kind'] == 'delegate';
+      final allow = chosen['active'] != true;
+      final member = chosen['member'].toString();
+      final name = chosen['name'].toString();
+      final message = delegate
+          ? (allow ? 'Allow $name to grant and revoke working copies for $member? A Manager can also authorize a Team Lead if both people are approved.'
+                   : 'Remove $name’s authority for $member? Dependent delegations and copies issued through them will also be revoked.')
+          : (allow ? 'Assign a working copy to $member?' : 'Withdraw the working copy you assigned to $member?');
+      final confirmed = await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
+        title: Text(_name(dataset)), content: Text(message), actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(allow ? 'Confirm' : 'Confirm revoke')),
+        ]));
+      if (!current() || confirmed != true) return;
+      final changed = await _post(path, {'workspace_id': workspace, 'kind': chosen['kind'],
+        'delegate': chosen['delegate'], 'recipient': chosen['recipient'], 'allow': allow});
+      if (changed is! Map || changed['success'] != true) throw StateError('Permission change was not confirmed.');
+      if (current()) _snack(allow ? 'Permission granted for $member.' : 'Permission revoked for $member.');
+    } catch (e) {
+      if (mounted) _snack(e);
+    } finally {
+      _pendingAccessOperations.remove(operation);
+      if (mounted) setState(() {});
+    }
+  }
+
   Future<void> _manageCopyAccess() async {
     final dataset = selected;
     if (!_canShareCopy || dataset == null) return;
@@ -2128,6 +2202,14 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     if (id == null || id.isEmpty || _openingWorkingCopy || !mounted) return;
     setState(() { _openingWorkingCopy = true; });
     try {
+      // The catalog only returns this caller's active assignment. The profile
+      // endpoint independently checks it again, including after revocation.
+      final assigned = selected?['assigned_copy_id']?.toString() ?? '';
+      if (canCopy && assigned.isNotEmpty) {
+        openInsightFlowAnalysis(context, managedWorkingCopyId: assigned, initialView: "AI_ANALYTICS",
+            authorized: _analysisAllowed && !widget.readOnly);
+        return;
+      }
       final d = await _post('/v1/managed-datasets/' + Uri.encodeComponent(id) + '/working-copies', {});
       final w = d is Map && d['working_copy'] is Map ? Map<String,dynamic>.from(d['working_copy']) : <String,dynamic>{};
       if (!mounted || selected?['dataset_id']?.toString() != id) return;
@@ -3060,6 +3142,11 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         _stat('ROWS', (d['row_count'] ?? '—').toString()), _stat('COLUMNS', (d['column_count'] ?? '—').toString()), _stat('VERSION', (d['current_version'] ?? '—').toString()), _stat('STATUS', _displayStatus(d)),
         if (_canShareCopy && _pendingAccessOperations.isEmpty)
           _action('MANAGE COPY ACCESS', Icons.group_outlined, _manageCopyAccess),
+        if (!widget.readOnly && !widget.memberView && d['copy_controls'] == true && d['status'] == 'ready')
+          if (_pendingAccessOperations.isEmpty)
+            _action('COPY PERMISSIONS', Icons.admin_panel_settings_outlined, _copyControls)
+          else
+            const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2)),
         if (canCopy) _action('OPEN WORKING COPY', Icons.copy_outlined, _startWorking, active: true),
         if (canViewOriginal) ...[
           if (!widget.readOnly && _analysisAllowed)
