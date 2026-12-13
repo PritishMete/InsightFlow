@@ -537,7 +537,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       }
     }
 
-    const retryableStatuses = {500, 502, 503, 504};
+    const retryableStatuses = {429, 500, 502, 503, 504};
     try {
       for (var attempt = 0; attempt < 2; attempt++) {
         late final http.Response response;
@@ -554,13 +554,17 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         }
         checkContext();
         if (retryableStatuses.contains(response.statusCode) && attempt == 0) {
-          final retryAfterSeconds =
-              int.tryParse(response.headers['retry-after'] ?? '');
-          final delayMs = retryAfterSeconds == null
-              ? 350 * (attempt + 1)
-              : (retryAfterSeconds * 1000).clamp(250, 2000).toInt();
-          await Future.delayed(Duration(milliseconds: delayMs));
-          continue;
+          final retryAfter = response.headers['retry-after'];
+          final seconds = int.tryParse(retryAfter ?? '');
+          // Never shorten a server-supplied delay. Let the user retry later
+          // if the server asks for a long delay or provides an HTTP date.
+          if (retryAfter == null || (seconds != null && seconds >= 0 && seconds <= 5)) {
+            final delayMs = seconds == null
+                ? (response.statusCode == 429 ? 1500 : 350)
+                : (seconds * 1000).clamp(350, 5000).toInt();
+            await Future<void>.delayed(Duration(milliseconds: delayMs));
+            continue;
+          }
         }
         dynamic decoded;
         try {
