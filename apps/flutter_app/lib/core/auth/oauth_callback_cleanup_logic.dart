@@ -7,6 +7,21 @@ const oauthCallbackKeys = <String>{
   'error_uri',
 };
 
+// Supabase can put errors after #. Keep routes and unrelated values intact.
+String _withoutCallbackError(String fragment) {
+  if (fragment.isEmpty || fragment.startsWith('/')) return fragment;
+  final fields = fragment.split('&');
+  try {
+    String key(String field) => Uri.decodeQueryComponent(field.split('=').first);
+    if (!fields.map(key).any((name) => name == 'error' || name == 'error_code')) {
+      return fragment;
+    }
+    return fields.where((field) => !oauthCallbackKeys.contains(key(field))).join('&');
+  } on FormatException {
+    return fragment;
+  }
+}
+
 /// Applies callback cleanup and invokes [replaceState] only when an OAuth
 /// callback parameter was present. This is platform-neutral so it can be
 /// behaviorally tested without a browser.
@@ -20,12 +35,16 @@ bool cleanOAuthCallbackUrlFromUri(
       retained[entry.key] = List<String>.from(entry.value);
     }
   }
-  if (retained.length == current.queryParametersAll.length) return false;
+  final fragment = _withoutCallbackError(current.fragment);
+  if (retained.length == current.queryParametersAll.length &&
+      fragment == current.fragment) {
+    return false;
+  }
 
   final cleaned = current.replace(queryParameters: retained);
   final relativeUrl =
       '${cleaned.path}${cleaned.query.isEmpty ? '' : '?${cleaned.query}'}'
-      '${cleaned.hasFragment ? '#${cleaned.fragment}' : ''}';
+      '${fragment.isNotEmpty ? '#$fragment' : ''}';
   replaceState(relativeUrl);
   return true;
 }
