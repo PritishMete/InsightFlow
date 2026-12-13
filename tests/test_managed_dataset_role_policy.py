@@ -873,11 +873,15 @@ def test_head_assigns_and_revokes_only_the_direct_snapshot(monkeypatch, recipien
     args = ({'uid': 'head'}, 'workspace-1', 'dataset-1', 'recipient-uid')
     assert supabase_provider.set_dataset_grant(*args, ['dataset.create_working_copy'])
     assert len(copies) == 1 and copies[0].startswith('wc_dg_')
+    assert [p['audit_action'] for sql, p in db.calls if 'INSERT INTO audit_events' in sql] == [
+        'dataset.copy_grant.create']
     assignments = [p for sql, p in db.calls if 'INSERT INTO working_copy_assignments' in sql]
     assert assignments == [{'copy': copies[0], 'org': 'org-1', 'target': 'recipient', 'actor': 'head-principal'}]
     db.calls.clear()
     assert supabase_provider.set_dataset_grant(*args, [])
     assert len(copies) == 1
+    assert [p['audit_action'] for sql, p in db.calls if 'INSERT INTO audit_events' in sql] == [
+        'dataset.copy_grant.revoke']
     [(statement, params)] = [(s, p) for s, p in db.calls if 'UPDATE working_copy_assignments' in s]
     assert params == {'org': 'org-1', 'dataset': 'dataset-1', 'target': 'recipient'}
     assert "'wc_dg_'" in statement and "status='revoked'" in statement
@@ -995,3 +999,98 @@ def test_supervisor_catalog_reuses_only_the_current_private_snapshot():
         page = [dict(dataset_id='source', status='ready', current_version='v1')]
         assigned_catalog(Private(), dict(ctx, permissions=[]), page)
         assert 'private_copy_id' not in page[0]
+
+
+@pytest.mark.parametrize('actor,parents,kind,delegate,allow,status', [
+    ('branch_head', 0, 'delegate', 'manager', True, 200),
+    ('manager', 0, 'copy', 'manager', True, 403),
+    ('manager', 1, 'copy', 'manager', True, 200),
+    ('manager', 1, 'delegate', 'team_lead', True, 403),
+    ('manager', 2, 'delegate', 'team_lead', True, 200),
+    ('team_lead', 2, 'copy', 'team_lead', True, 403),
+    ('team_lead', 3, 'copy', 'team_lead', True, 200),
+    ('team_lead', 3, 'copy', 'team_lead', False, 200),
+    ('team_lead', 3, 'delegate', 'manager', True, 403),
+    ('team_lead', 4, 'copy', 'team_lead', True, 403),
+    ('data_analyst', 3, 'copy', 'team_lead', True, 403),
+    ('manager', 2, 'copy', 'team_lead', True, 403),
+])
+def test_copy_controls_http_scope(monkeypatch, actor, parents, kind, delegate, allow, status):
+    """Send HTTP requests through the real FastAPI route and policy with isolated storage."""
+    from types import SimpleNamespace
+
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from core import db as core_db
+    from dataset_storage import copy_controls, routes, service
+
+    head, manager, lead, analyst = 'branch_head', 'manager', 'team_lead', 'data_analyst'
+    people = {uid: dict(role=uid, label=uid, assignments={uid}, sections=set(), parents=set())
+              for uid in [head, manager, lead, analyst]}
+    rules = []
+    writes = []
+    resolved = []
+
+    def mandate(issuer, who, target, parent=None):
+        rules.append(dict(delegate_id=who, issuer_id=issuer, recipient_id=target,
+                          delegate_role=who, recipient_role=target, parent_issuer=parent,
+                          copy_id='assigned' if not allow and who == actor else None))
+
+    if parents in (1, 2, 3):
+        mandate(head, manager, analyst)
+    if parents >= 2:
+        mandate(head, manager, lead)
+    if parents >= 3:
+        mandate(manager, lead, analyst, head)
+
+    class PolicyDb(_Db):
+        def execute(self, statement, params=None):
+            sql = str(statement)
+            if 'SELECT location_id FROM dataset_authorization' in sql:
+                return _Result(scalar='branch-1')
+            if 'SELECT * FROM dataset_copy_mandates' in sql:
+                assert params['actor'] == actor and params['ds'] == 'sample'
+                return _Result(scalars=rules)
+            if 'INSERT INTO dataset_copy_mandates' in sql or 'INSERT INTO audit_events' in sql:
+                writes.append(params)
+                return _Result()
+            return super().execute(statement, params)
+
+    def context(claims, workspace):
+        resolved.append(workspace)
+        return dict(_context([actor]), principal_id=actor, permissions=['dataset.manage_acl'],
+                    workspace_authorized=workspace == 'workspace-1')
+
+    db = PolicyDb([actor], grant=['dataset.create_working_copy'],
+                  manager_locations=['branch-1'], branch_locations=['branch-1'])
+    monkeypatch.setattr(core_db, 'SessionLocal', _SessionFactory(db))
+    monkeypatch.setattr(supabase_provider, 'SessionLocal', _SessionFactory(db))
+    monkeypatch.setattr(supabase_provider, 'authorization_context', context)
+    monkeypatch.setattr(service, '_claims', lambda token: {'uid': actor})
+    monkeypatch.setattr(copy_controls, '_members', lambda *_: people)
+    monkeypatch.setattr(copy_controls.DatasetRepository, 'get_by_id', lambda *_: SimpleNamespace(
+        organization_id='org-1', status='ready'))
+    monkeypatch.setattr(copy_controls, '_assign', lambda *args: writes.append('grant'))
+    monkeypatch.setattr(copy_controls, '_withdraw', lambda *args: writes.append('revoke'))
+    app = FastAPI()
+    app.include_router(routes.router)
+    path = '/v1/managed-datasets/sample/copy-controls'
+    payload = dict(kind=kind, delegate=delegate, recipient=analyst, allow=allow,
+                   workspace_id='workspace-1')
+    with TestClient(app) as client:
+        assert client.post(path, json=payload).status_code == 401
+        headers = {'Authorization': 'Bearer fixture'}
+        assert client.post(path, headers=headers, json=dict(payload, workspace_id='other')).status_code == 403
+        assert not writes
+        resolved.clear()
+        response = client.post(path, headers=headers, json=payload)
+        assert response.status_code == status, response.text
+        assert resolved == ['workspace-1']
+        if status == 403:
+            assert not writes
+        else:
+            assert response.json()['success']
+            assert writes[-1]['action'] == 'dataset.copy.' + kind + ('.grant' if allow else '.revoke')
+            if kind == 'copy':
+                assert writes[0] == ('grant' if allow else 'revoke')
