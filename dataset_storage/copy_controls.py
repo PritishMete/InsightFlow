@@ -37,6 +37,32 @@ def assigned_catalog(db, ctx, items):
               AND left(w.working_copy_id,6)='wc_dg_'
             ORDER BY w.source_dataset_id, w.created_at DESC
         """), params).all())
+    # Reuse only the signed-in supervisor's own pristine snapshot. Never pick
+    # a distributed, edited, obsolete or independently shared working copy.
+    needed = {'dataset.create_working_copy', 'working_copy.view'}
+    if roles in ({HEAD}, {MANAGER}) and needed.issubset(ctx.get('permissions', [])):
+        snapshots = db.execute(text("""
+            SELECT DISTINCT ON (w.source_dataset_id) w.source_dataset_id,
+                   w.source_version, w.working_copy_id
+            FROM working_copy_authorization w
+            JOIN resource_grants g ON g.organization_id=w.organization_id
+              AND g.resource_id=w.working_copy_id AND g.principal_id=:actor
+            WHERE w.organization_id=:org AND w.source_dataset_id=ANY(:ids)
+              AND w.created_by_principal_id=:actor AND w.status='active' AND w.version=1
+              AND left(w.working_copy_id,6)<>'wc_dg_' AND jsonb_exists(g.permissions, 'working_copy.view')
+              AND NOT EXISTS (SELECT 1 FROM working_copy_assignments a
+                  WHERE a.organization_id=w.organization_id AND a.working_copy_id=w.working_copy_id)
+              AND NOT EXISTS (SELECT 1 FROM resource_grants other_grant
+                  WHERE other_grant.organization_id=w.organization_id
+                    AND other_grant.resource_id=w.working_copy_id AND other_grant.principal_id<>:actor)
+            ORDER BY w.source_dataset_id, w.created_at DESC
+        """), params).all()
+        private = {(str(ds), str(ver)): copy for ds, ver, copy in snapshots}
+        for item in items:
+            if item.get('status') == 'ready' and item.get('current_version'):
+                key = (str(item['dataset_id']), str(item['current_version']))
+                if key in private:
+                    item['private_copy_id'] = private[key]
     scoped = set()
     if roles in ({MANAGER}, {LEAD}):
         scoped = set(db.execute(text("""
