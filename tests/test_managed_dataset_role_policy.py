@@ -962,3 +962,36 @@ def test_copy_controls_only_exact_post_uses_authenticated_service():
         assert managed_dataset_route_policy(verb, path) is None
     for invalid in (path + '/extra', path.replace('sample', ''), path.replace('sample/', '')):
         assert managed_dataset_route_policy('POST', invalid) is None
+
+
+def test_supervisor_catalog_reuses_only_the_current_private_snapshot():
+    from dataset_storage.copy_controls import assigned_catalog
+
+    class Private:
+        def execute(self, sql, params):
+            assert params['actor'] == 'me'
+            if 'dataset_copy_mandates' in str(sql):
+                return self
+            for boundary in ['created_by_principal_id=:actor', 'w.version=1',
+                             'working_copy_assignments', 'other_grant.principal_id<>:actor',
+                             "w.status='active'", 'jsonb_exists']:
+                assert boundary in str(sql)
+            return self
+
+        def all(self):
+            return [('source', 'v1', 'wc_owner')]
+
+        def scalars(self):
+            return []
+
+    for role in ('manager', 'branch_head'):
+        ctx = dict(organization_id='org', workspace_id='ws', principal_id='me',
+                   role_ids=[role], permissions=['dataset.create_working_copy', 'working_copy.view'])
+        page = [dict(dataset_id='source', status='ready', current_version='v1'),
+                dict(dataset_id='source', status='ready', current_version='v2'),
+                dict(dataset_id='source', status='failed', current_version='v1')]
+        assigned_catalog(Private(), ctx, page)
+        assert [row.get('private_copy_id') for row in page] == ['wc_owner', None, None]
+        page = [dict(dataset_id='source', status='ready', current_version='v1')]
+        assigned_catalog(Private(), dict(ctx, permissions=[]), page)
+        assert 'private_copy_id' not in page[0]
