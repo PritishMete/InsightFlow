@@ -61,6 +61,7 @@ class ManagedDatasetAccessWorkspace extends StatefulWidget {
     this.canRunAnalysis = false,
     this.capabilities = const <String>{},
     this.figmaWorkspaceUpload = false,
+    this.memberView = false,
   });
 
   /// External viewers can inspect explicitly authorized resources only.
@@ -68,6 +69,7 @@ class ManagedDatasetAccessWorkspace extends StatefulWidget {
   final bool canRunAnalysis;
   final Set<String> capabilities;
   final bool figmaWorkspaceUpload;
+  final bool memberView;
   @override
   State<ManagedDatasetAccessWorkspace> createState() => _ManagedDatasetAccessWorkspaceState();
 }
@@ -777,7 +779,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       // Dataset visibility and the role/member snapshot are the core view.
       // Catalog and copy-request lists are loaded independently below so a
       // transient failure in either optional panel cannot blank this screen.
-      final values = widget.readOnly
+      final values = widget.readOnly || widget.memberView
           ? await Future.wait([
               _loadAllAuthorizedDatasets(),
               _get('/v1/authz/me'),
@@ -828,6 +830,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
             offset = 0;
           }
         }
+        _memberPermissions = (mg['permissions'] as List? ?? const []).whereType<String>().toSet();
         members = (mg['members'] as List? ?? const [])
             .whereType<Map>()
             .map((item) => Map<String, dynamic>.from(item))
@@ -1269,7 +1272,60 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     }
   }
 
-  // ignore: unused_element
+  bool get _canShareCopy => !widget.readOnly && !widget.memberView &&
+      _can('dataset.authorize_copy') && selected?['status'] == 'ready';
+
+  Future<void> _manageCopyAccess() async {
+    final dataset = selected;
+    if (!_canShareCopy || dataset == null) return;
+    final branch = dataset['location_id']?.toString() ?? '';
+    if (branch.isEmpty) {
+      _snack('Refresh the dataset to confirm its branch.');
+      return;
+    }
+    final recipients = <String, String>{};
+    for (final member in members) {
+      final uid = member['uid']?.toString() ?? '';
+      final employee = member['employee_id']?.toString() ?? '';
+      final roles = (member['role_ids'] as List? ?? const []).whereType<String>().toSet();
+      final locations = (member['location_ids'] as List? ?? const []).whereType<String>().toSet();
+      if (uid.isEmpty || employee.isEmpty || member['status'] != 'active' ||
+          roles.length != 1 || locations.length != 1 || !locations.contains(branch)) continue;
+      final tier = resolveInsightFlowLandingRole(roles);
+      if (tier != 'employee' && tier != 'team_lead') continue;
+      recipients[uid] = '$employee · ${roles.single.replaceAll('_', ' ')}';
+    }
+    if (recipients.isEmpty) {
+      _snack('No active Team Leads or analysts in this branch.');
+      return;
+    }
+    String? user;
+    final grant = await showDialog<bool>(context: context, builder: (dialog) =>
+      StatefulBuilder(builder: (context, update) => AlertDialog(
+        title: const Text('Working-copy access'),
+        content: SizedBox(width: 400, child: Column(mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(_name(dataset)),
+          const SizedBox(height: 14),
+          DropdownButtonFormField<String>(isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Choose a team member'),
+            items: recipients.entries.map((entry) => DropdownMenuItem<String>(
+              value: entry.key, child: Text(entry.value, overflow: TextOverflow.ellipsis))).toList(),
+            onChanged: (value) => update(() => user = value)),
+          const SizedBox(height: 16),
+          const Text('Grant allows this member to create a working copy. Revoke removes the direct grant for future copies. The original stays protected.'),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
+          OutlinedButton(onPressed: user == null ? null : () => Navigator.pop(dialog, false), child: const Text('Revoke')),
+          FilledButton(onPressed: user == null ? null : () => Navigator.pop(dialog, true), child: const Text('Grant')),
+        ],
+      )));
+    if (!mounted || grant == null || user == null || !_canShareCopy ||
+        selected?['dataset_id'] != dataset['dataset_id'] || selected?['location_id'] != branch) return;
+    await _grant(user!, grant ? const ['dataset.create_working_copy'] : const <String>[]);
+  }
+
   Future<void> _grant(String uid, List<String> permissions) async {
     final id = selected?['dataset_id']?.toString();
     if (id == null || id.isEmpty) return;
@@ -1277,8 +1333,11 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     if (!_pendingAccessOperations.add(operation)) return;
     if (mounted) setState(() {});
     try {
-      await _post('/v1/authz/datasets/grants', {'workspace_id': insightFlowWorkspaceId, 'dataset_id': id, 'target_uid': uid, 'permissions': permissions});
+      final result = await _post('/v1/authz/datasets/grants', {'workspace_id': insightFlowWorkspaceId, 'dataset_id': id, 'target_uid': uid, 'permissions': permissions});
+      if (result is! Map || result['success'] != true) throw StateError('The server did not confirm the permission change.');
+      if (!mounted) return;
       await _load();
+      if (!mounted) return;
       _snack(permissions.isEmpty ? 'Dataset access revoked.' : 'Dataset access updated.');
     } catch (e) {
       _snack(e);
@@ -1845,7 +1904,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
               Expanded(child: Text(_uploadStatus, style: const TextStyle(color: TechColors.textMuted, fontSize: 12))),
             ]),
             actions: [
-              TextButton(
+              if (_uploadProgress < 0.99) TextButton(
                 onPressed: () {
                   _cancelUploadRequested = true;
                   updateUploadDialog = null;
@@ -1906,7 +1965,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
             if (lastError != null) throw lastError;
             if (_cancelUploadRequested || !mounted) return;
             stored += part.length;
-            _uploadProgress = (stored / file.size).clamp(0.0, 1.0);
+            _uploadProgress = (stored / file.size).clamp(0.0, 0.99).toDouble();
             setState(() {
               _uploadStatus = stored == file.size
                   ? 'File parts received. Verifying the dataset…'
@@ -1987,7 +2046,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       }
       final uploadedDatasetId = datasetResult['dataset_id']?.toString();
       if (!mounted) return;
-      setState(() { _uploadProgress = 1; _uploadStatus = 'Verifying the saved dataset in the library…'; });
+      setState(() { _uploadProgress = 0.99; _uploadStatus = 'Verifying the saved dataset in the library…'; });
       updateUploadDialog?.call(() {});
       final refreshed = await _loadAllAuthorizedDatasets();
       if (!mounted) return;
@@ -2002,6 +2061,8 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
           'The server marked the CSV READY, but the refreshed dataset list did not confirm it. Use REFRESH before attempting another upload.',
         );
       }
+      setState(() { _uploadProgress = 1; _uploadStatus = 'Dataset ready'; });
+      updateUploadDialog?.call(() {});
       await _load();
       if (!mounted) return;
       if (datasetResult['content_unchanged'] == true) {
@@ -2076,7 +2137,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       }
       // Never pass the original dataset ID into the analysis screen. The
       // backend resolves the pinned source version using this copy capability.
-      openInsightFlowAnalysis(context, managedWorkingCopyId: workingCopyId, initialView: "AI_ANALYTICS", authorized: widget.canRunAnalysis && !widget.readOnly);
+      openInsightFlowAnalysis(context, managedWorkingCopyId: workingCopyId, initialView: "AI_ANALYTICS", authorized: _analysisAllowed && !widget.readOnly);
     } catch (e) {
       _snack(e);
     } finally {
@@ -2120,7 +2181,14 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     ),
     child: child,
   );
-  bool _can(String capability) => widget.capabilities.contains(capability);
+  Set<String> _memberPermissions = const {};
+  bool get _analysisAllowed => widget.memberView
+      ? _memberPermissions.contains('analysis.run') : widget.canRunAnalysis;
+
+  // Never inherit original or management capabilities in a member view.
+  bool _can(String capability) => widget.memberView
+      ? capability == 'dataset.copy.request' && _memberPermissions.contains('dataset.create_working_copy')
+      : widget.capabilities.contains(capability);
 
   bool get canViewOriginal => _can('dataset.view_original');
 
@@ -2133,7 +2201,8 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
        (_requiresManagerUploadGrant && managerUploadGrants.isNotEmpty));
   bool get canDelete => !widget.readOnly && _can('dataset.delete');
   bool get canCopy => !widget.readOnly &&
-      widget.canRunAnalysis && !canViewOriginal;
+      _analysisAllowed && !canViewOriginal &&
+      (!widget.memberView || _memberPermissions.contains('dataset.create_working_copy'));
 
   Widget _action(String label, IconData icon, VoidCallback onTap, {bool active = false}) =>
       OutlinedButton.icon(
@@ -2928,9 +2997,9 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
             ],
             onChanged: (value) => setState(() => _locationFilter = value ?? 'all'),
           )),
-        if (!widget.readOnly && widget.canRunAnalysis)
+        if (!widget.readOnly && _analysisAllowed)
           _action('OPEN AI ANALYTICS', Icons.auto_awesome,
-            () => openInsightFlowAnalysis(context, initialView: 'AI_ANALYTICS', authorized: widget.canRunAnalysis && !widget.readOnly),
+            () => openInsightFlowAnalysis(context, initialView: 'AI_ANALYTICS', authorized: _analysisAllowed && !widget.readOnly),
             active: true),
         if (canManage) _action('MANAGER UPLOAD GRANTS', Icons.admin_panel_settings_outlined, _grantManagerUpload),
         if (canManage) _action('REVOKE MANAGER UPLOAD', Icons.remove_moderator_outlined, _revokeManagerUpload),
@@ -2989,9 +3058,11 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       _surface(Wrap(spacing: 10, runSpacing: 9, crossAxisAlignment: WrapCrossAlignment.center, children: [
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_eye('SELECTED DATASET'), const SizedBox(height: 3), Text(_name(d), style: const TextStyle(color: _figmaText, fontSize: 17, fontWeight: FontWeight.w700))]),
         _stat('ROWS', (d['row_count'] ?? '—').toString()), _stat('COLUMNS', (d['column_count'] ?? '—').toString()), _stat('VERSION', (d['current_version'] ?? '—').toString()), _stat('STATUS', _displayStatus(d)),
+        if (_canShareCopy && _pendingAccessOperations.isEmpty)
+          _action('MANAGE COPY ACCESS', Icons.group_outlined, _manageCopyAccess),
         if (canCopy) _action('COPY DATASET', Icons.copy_outlined, _startWorking, active: true),
         if (canViewOriginal) ...[
-          if (!widget.readOnly && widget.canRunAnalysis)
+          if (!widget.readOnly && _analysisAllowed)
             _action('OPEN AI ANALYTICS', Icons.auto_awesome, _startWorking, active: true),
           _action('DOWNLOAD CSV', Icons.download_outlined, _download),
           if (canUpload && (!_requiresManagerUploadGrant || _managerHasUploadGrantFor(d)))

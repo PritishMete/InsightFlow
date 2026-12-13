@@ -5,6 +5,48 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/core/auth/authenticated_http.dart';
 
 void main() {
+  test('member workspace only offers scoped working copies', () {
+    final source = File('lib/features/auth/managed_dataset_access_workspace.dart').readAsStringSync();
+    final gate = File('lib/features/auth/auth_gate.dart').readAsStringSync();
+    expect(gate, contains('ManagedDatasetAccessWorkspace(memberView: true)'));
+    expect(source, contains("_can('dataset.authorize_copy')"));
+    expect(source, contains("tier != 'employee' && tier != 'team_lead'"));
+    expect(source, contains('!locations.contains(branch)'));
+    expect(source, contains("grant ? const ['dataset.create_working_copy'] : const <String>[]"));
+    expect(source, contains('widget.readOnly || widget.memberView'));
+    expect(source, contains("_memberPermissions.contains('analysis.run')"));
+    expect(source, contains('!widget.readOnly && !widget.memberView'));
+  });
+
+  test('upload progress finishes only after the library confirms the version', () {
+    final source = File('lib/features/auth/managed_dataset_access_workspace.dart').readAsStringSync();
+    expect(source, contains('(stored / file.size).clamp(0.0, 0.99)'));
+    final confirmation = source.indexOf("item['current_version'] == datasetResult['current_version']");
+    expect(confirmation, greaterThanOrEqualTo(0));
+    expect(source.indexOf('_uploadProgress = 1;'), greaterThan(confirmation));
+  });
+
+  test('professional invitations use member navigation without elevating mixed roles', () {
+    for (final title in const [
+      'data_analyst',
+      'senior_data_analyst',
+      'business_analyst',
+      'data_scientist',
+      'data_engineer',
+      'ml_engineer',
+      'analytics_engineer',
+      'bi_developer',
+      'data_architect',
+      'data_quality_analyst',
+      'data_governance_analyst',
+    ]) {
+      expect(resolveInsightFlowLandingRole([title]), 'employee');
+      expect(resolveInsightFlowLandingRole([title, 'manager']), isNull);
+      expect(resolveInsightFlowLandingRole([title, 'external_viewer']), isNull);
+    }
+    expect(resolveInsightFlowLandingRole(['data_analyst', 'data_engineer']), isNull);
+  });
+
   test('active-member routing uses authoritative role resolution', () {
     final source =
         File('lib/features/auth/auth_gate.dart').readAsStringSync();

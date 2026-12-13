@@ -460,6 +460,20 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
     }
   }
 
+  Widget _memberWorkspace({required Widget child}) => Scaffold(
+    backgroundColor: const Color(0xFF0B0D12),
+    appBar: AppBar(
+      title: const Text('My datasets'),
+      actions: [
+        IconButton(tooltip: 'Sign out', icon: const Icon(Icons.logout),
+          onPressed: InsightFlowSupabaseAuthService.signOut),
+      ],
+    ),
+    body: SafeArea(child: SingleChildScrollView(
+      padding: const EdgeInsets.all(16), child: child,
+    )),
+  );
+
   @override
   void didUpdateWidget(covariant _AuthenticatedGate oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -490,6 +504,7 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
         error: true,
         actionLabel: 'Retry',
         onAction: _refresh,
+            allowSignOut: true,
       );
     }
 
@@ -522,6 +537,7 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
             error: true,
             actionLabel: 'RETRY AUTHORIZATION',
             onAction: _refresh,
+            allowSignOut: true,
           );
         } else {
           if (kIsWeb && !isRunningInsideOffice) {
@@ -541,11 +557,15 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
             case 'employee':
               authenticatedChild = isRunningInsideOffice
                   ? DataScreen(initialView: 'AI_ANALYTICS', analysisAuthorized: _excelAnalysisAuthorized)
-                  : const DataScreen();
+                  : _memberWorkspace(
+                      child: const ManagedDatasetAccessWorkspace(memberView: true),
+                    );
               break;
             case 'external_viewer':
-              authenticatedChild = const ManagedDatasetAccessWorkspace(
-                readOnly: true,
+              authenticatedChild = _memberWorkspace(
+                child: const ManagedDatasetAccessWorkspace(
+                  readOnly: true,
+                ),
               );
               break;
             default:
@@ -581,6 +601,7 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
           error: true,
           actionLabel: 'Retry',
           onAction: _refresh,
+            allowSignOut: true,
         );
       case InsightFlowOnboardingState.authoritativeDenial:
         return _FigmaAuthStatusScaffold(
@@ -608,6 +629,7 @@ class _FigmaAuthStatusScaffold extends StatelessWidget {
     this.error = false,
     this.actionLabel,
     this.onAction,
+    this.allowSignOut = false,
   });
 
   static const double _desktopBreakpoint = 1280;
@@ -632,6 +654,7 @@ class _FigmaAuthStatusScaffold extends StatelessWidget {
   final bool error;
   final String? actionLabel;
   final VoidCallback? onAction;
+  final bool allowSignOut;
 
   @override
   Widget build(BuildContext context) {
@@ -854,6 +877,12 @@ class _FigmaAuthStatusScaffold extends StatelessWidget {
               ),
             ),
           ],
+          if (allowSignOut)
+            TextButton.icon(
+              onPressed: InsightFlowSupabaseAuthService.signOut,
+              icon: const Icon(Icons.logout),
+              label: const Text('Sign out'),
+            ),
           if (actionLabel != null && onAction != null) ...[
             const SizedBox(height: 20),
             SizedBox(

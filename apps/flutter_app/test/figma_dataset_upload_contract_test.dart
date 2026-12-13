@@ -75,7 +75,9 @@ void main() {
         File('lib/features/auth/managed_dataset_access_workspace.dart')
             .readAsStringSync();
 
-    expect(source, contains("bool _can(String capability) => widget.capabilities.contains(capability);"));
+    expect(source, contains('bool _can(String capability) => widget.memberView'));
+    expect(source, contains("? capability == 'dataset.copy.request' && _memberPermissions.contains('dataset.create_working_copy')"));
+    expect(source, contains(': widget.capabilities.contains(capability);'));
     expect(source, contains("bool get canUpload => !widget.readOnly"));
     expect(source, contains("FilePicker.platform.pickFiles("));
     expect(source, contains("allowedExtensions: const ['csv']"));
