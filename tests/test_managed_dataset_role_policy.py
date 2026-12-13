@@ -883,3 +883,70 @@ def test_head_assigns_and_revokes_only_the_direct_snapshot(monkeypatch, recipien
     assert "'wc_dg_'" in statement and "status='revoked'" in statement
     assert 'a.principal_id=:target' in statement and 'wc.source_dataset_id=:dataset' in statement
     assert not any('INSERT INTO working_copy_assignments' in s for s, _ in db.calls)
+
+
+def test_copy_controls_require_two_explicit_manager_approvals_and_live_parent():
+    from dataset_storage.copy_controls import _choices
+
+    people = {uid: dict(role=uid, label=uid, assignments={uid}, sections=set(), parents=set())
+              for uid in ('branch_head', 'manager', 'team_lead', 'data_analyst', 'organization_owner')}
+    rules = {}
+
+    def allow(issuer, who, target, parent=None):
+        rules[who, target] = dict(delegate_id=who, issuer_id=issuer, recipient_id=target,
+                                  delegate_role=who, recipient_role=target,
+                                  parent_issuer=parent, copy_id=None)
+
+    def choices(actor):
+        return {(c['kind'], c['delegate'], c['recipient']) for c in _choices(actor, people, rules)}
+
+    head, manager, lead, analyst = 'branch_head', 'manager', 'team_lead', 'data_analyst'
+    assert ('delegate', manager, lead) in choices(head)
+    assert not choices(manager) and not choices(lead) and not choices(analyst)
+    assert not choices('organization_owner')
+    allow(head, manager, analyst)
+    assert choices(manager) == {('copy', manager, analyst)}
+    allow(head, manager, lead)
+    assert ('delegate', lead, analyst) in choices(manager)
+    allow(manager, lead, analyst, head)
+    assert choices(lead) == {('copy', lead, analyst)}
+    assert not choices(analyst)
+    people[analyst]['parents'] = {'other_supervisor'}
+    assert not choices(lead)
+    people[analyst]['parents'].clear()
+    people[lead]['sections'] = {'one'}
+    people[analyst]['sections'] = {'two'}
+    assert not choices(lead)
+    people[analyst]['sections'] = {'one'}
+    assert choices(lead)
+    del rules[manager, analyst]
+    assert not choices(lead)
+    allow(head, lead, analyst)
+    assert ('delegate', lead, analyst) not in choices(manager)
+    del people[head]
+    assert not choices(lead) and not choices(manager)
+
+
+def test_copy_catalog_handles_are_limited_to_the_caller_and_page():
+    from dataset_storage.copy_controls import assigned_catalog
+
+    class Assigned:
+        def execute(self, stmt, params):
+            assert params == {'org': 'org', 'ws': 'workspace', 'actor': 'member', 'ids': ['visible']}
+            sql = str(stmt)
+            assert 'a.principal_id=:actor' in sql and "a.status='active'" in sql
+            assert 'w.organization_id=:org' in sql and "w.status='active'" in sql
+            return self
+
+        def all(self):
+            return [('visible', 'wc_dg_authorized')]
+
+    ctx = dict(organization_id='org', workspace_id='workspace', principal_id='member',
+               role_ids=['data_analyst'], permissions=['working_copy.view'])
+    page = [{'dataset_id': 'visible'}]
+    assigned_catalog(Assigned(), ctx, page)
+    assert page == [{'dataset_id': 'visible', 'assigned_copy_id': 'wc_dg_authorized'}]
+    for role in ['external_viewer', 'organization_owner', 'data_analyst']:
+        page = [{'dataset_id': 'visible'}]
+        assigned_catalog(None, dict(ctx, role_ids=[role], permissions=[]), page)
+        assert page == [{'dataset_id': 'visible'}]

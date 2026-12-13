@@ -410,6 +410,8 @@ def list_authorized_datasets(
                 }
             items.append(item)
 
+        from .copy_controls import assigned_catalog
+        assigned_catalog(repo.db, context, items)
         return {
             "datasets": items,
             "pagination": {
