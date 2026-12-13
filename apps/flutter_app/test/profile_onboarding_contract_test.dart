@@ -242,8 +242,11 @@ void main() {
 
   test('confirmation redirect failures get a user-facing route', () {
     final gate = source('lib/features/auth/auth_gate.dart');
-    expect(gate, contains('otp_expired'));
-    expect(gate, contains('This confirmation link has expired.'));
+    final handler = source('lib/core/auth/oauth_callback_cleanup_logic.dart');
+    expect(gate, contains('insightFlowRedirectError(Uri.base)'));
+    expect(handler, contains('otp_expired'));
+    expect(handler, contains('This email link has expired'));
+    expect(handler, contains('Send magic link'));
     expect(gate, contains('CONTINUE TO SIGN IN'));
   });
 

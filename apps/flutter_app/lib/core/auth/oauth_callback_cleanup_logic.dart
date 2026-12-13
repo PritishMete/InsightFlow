@@ -29,3 +29,38 @@ bool cleanOAuthCallbackUrlFromUri(
   replaceState(relativeUrl);
   return true;
 }
+
+/// Supabase also sends access_denied for an expired email link. The specific
+/// code must win over that generic error, in either the query or fragment.
+String? insightFlowRedirectError(Uri uri) {
+  final query = uri.queryParameters;
+  final fragment = uri.fragment.trim();
+  Map<String, String> hash = const {};
+  if (fragment.isNotEmpty) {
+    try {
+      hash = Uri.splitQueryString(
+        fragment.startsWith('#') ? fragment.substring(1) : fragment,
+      );
+    } on FormatException {
+      // An unrelated fragment must not hide a valid query error.
+    }
+  }
+  final errors = <String>{
+    for (final params in [query, hash])
+      for (final key in ['error_code', 'error'])
+        if ((params[key] ?? '').isNotEmpty) params[key]!.toLowerCase(),
+  };
+  if (errors.isEmpty) return null;
+  if (errors.contains('otp_expired')) {
+    return 'This email link has expired or was already used. '
+        'To sign in, enter your email and select Send magic link. '
+        'Open the newest email in this browser.';
+  }
+  if (errors.contains('user_cancelled') || errors.contains('user_canceled')) {
+    return 'Google sign-in was cancelled. You can try again or use email and password.';
+  }
+  if (errors.contains('access_denied')) {
+    return 'Sign-in was cancelled or denied. Please try again.';
+  }
+  return 'Sign-in could not be completed. Please try again or use email and password.';
+}

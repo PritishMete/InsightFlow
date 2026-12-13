@@ -81,7 +81,10 @@ def test_manager_role_gets_only_narrow_section_and_team_lead_request_permissions
 def test_resource_grants_scope_branch_heads_and_external_viewers():
     source = Path("firebase_authz/supabase_provider.py").read_text(encoding="utf-8")
     grant = _function_body(source, "set_resource_grant")
-    view_authorization = _function_body(source, "authorize_dataset")
+    entry = _function_body(source, "authorize_dataset")
+    assert "context = authorization_context(claims, workspace_id)" in entry
+    assert "return _authorize_dataset_in_context(claims, workspace_id, dataset_id, action, context)" in entry
+    view_authorization = _function_body(source, "_authorize_dataset_in_context")
 
     assert "The resource belongs to a branch outside your Branch Head scope." in grant
     assert "External Viewers may receive read-only grants" in grant

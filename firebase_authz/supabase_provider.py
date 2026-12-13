@@ -2739,7 +2739,12 @@ def authorize_dataset(claims: dict[str, Any], workspace_id: str, dataset_id: str
     if not action.startswith("dataset."):
         raise ValueError("Dataset authorization requires a dataset capability.")
     context = authorization_context(claims, workspace_id)
-    if not context.get("workspace_authorized"):
+    return _authorize_dataset_in_context(claims, workspace_id, dataset_id, action, context)
+
+
+def _authorize_dataset_in_context(claims, workspace_id, dataset_id, action, context, *, session=None):
+    """Only use a fresh, server-resolved context from this same request."""
+    if not context.get("workspace_authorized") or str(context.get("workspace_id")) != workspace_id:
         raise AuthzError("Workspace authorization denied.")
 
     org = str(context["organization_id"])
@@ -2747,7 +2752,7 @@ def authorize_dataset(claims: dict[str, Any], workspace_id: str, dataset_id: str
     principal = str(context["principal_id"])
     roles = set(context.get("role_ids", []))
     actor_roles = roles
-    with SessionLocal() as db:
+    with (nullcontext(session) if session is not None else SessionLocal()) as db:
         resource = db.execute(text("""
             SELECT resource_type, owner_principal_id
             FROM authorization_resources
@@ -3011,9 +3016,10 @@ def set_dataset_grant(claims: dict[str, Any], workspace_id: str, dataset_id: str
         db.execute(text("""
             INSERT INTO audit_events
               (event_id, organization_id, actor_principal_id, action, outcome, metadata)
-            VALUES (:event, :org, :actor, 'dataset.copy_grant.create', 'succeeded',
+            VALUES (:event, :org, :actor, :audit_action, 'succeeded',
                     CAST(:metadata AS jsonb))
         """), {"event": _id("evt"), "org": org, "actor": actor,
+                "audit_action": "dataset.copy_grant.create" if grant_permissions else "dataset.copy_grant.revoke",
                 "metadata": json.dumps({
                     "dataset_id": dataset_id, "target_principal_id": str(target),
                     "location_id": location,
@@ -3309,9 +3315,3 @@ def list_dataset_catalog(claims: dict[str, Any], workspace_id: str) -> list[dict
             "access_mode": "original" if privileged else "copy_only",
         })
     return output
-
-
-
-
-
-
