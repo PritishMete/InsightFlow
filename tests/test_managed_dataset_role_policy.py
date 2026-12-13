@@ -950,3 +950,15 @@ def test_copy_catalog_handles_are_limited_to_the_caller_and_page():
         page = [{'dataset_id': 'visible'}]
         assigned_catalog(None, dict(ctx, role_ids=[role], permissions=[]), page)
         assert page == [{'dataset_id': 'visible'}]
+
+
+def test_copy_controls_only_exact_post_uses_authenticated_service():
+    from firebase_authz.middleware import (
+        MANAGED_DATASET_SERVICE_AUTH_POLICY, managed_dataset_route_policy,
+    )
+    path = '/v1/managed-datasets/sample/copy-controls'
+    assert managed_dataset_route_policy('POST', path) == MANAGED_DATASET_SERVICE_AUTH_POLICY
+    for verb in ('GET', 'PUT', 'PATCH', 'DELETE'):
+        assert managed_dataset_route_policy(verb, path) is None
+    for invalid in (path + '/extra', path.replace('sample', ''), path.replace('sample/', '')):
+        assert managed_dataset_route_policy('POST', invalid) is None
