@@ -116,6 +116,8 @@ def managed_dataset_route_policy(method: str, path: str) -> tuple[str, bool] | N
             or (len(parts) == 2 and parts[0] == "upload-grants" and method == "DELETE")
             or (len(parts) == 2 and parts[1] == "proposals" and method == "POST")
             or (len(parts) == 2 and parts[1] == "versions" and method == "POST")
+            # The handler checks the bearer, workspace, dataset, active role and recipient mandate.
+            or (len(parts) == 2 and bool(parts[0]) and parts[1] == "copy-controls" and method == "POST")
             or (
                 len(parts) == 3
                 and parts[0] == "proposals"
