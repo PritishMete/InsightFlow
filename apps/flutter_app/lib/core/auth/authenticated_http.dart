@@ -146,7 +146,23 @@ class _TransientAuthorizationFailure implements Exception {}
 /// Conflicting operational roles fail closed; Owner may also retain the
 /// Branch Head role created during organization registration.
 String? resolveInsightFlowLandingRole(Iterable<String> roleIds) {
+  // Professional designations share employee navigation only. The backend
+  // still authorizes each dataset and action independently.
+  const professionalRoles = <String>{
+    'data_analyst',
+    'senior_data_analyst',
+    'business_analyst',
+    'data_scientist',
+    'data_engineer',
+    'ml_engineer',
+    'analytics_engineer',
+    'bi_developer',
+    'data_architect',
+    'data_quality_analyst',
+    'data_governance_analyst',
+  };
   const supported = <String>{
+    ...professionalRoles,
     'organization_owner',
     'branch_head',
     'manager',
@@ -167,7 +183,7 @@ String? resolveInsightFlowLandingRole(Iterable<String> roleIds) {
         : null;
   }
   if (roles.length != 1) return null;
-  return roles.single;
+  return professionalRoles.contains(roles.single) ? 'employee' : roles.single;
 }
 
 List<String> _roleIdsFromAuthorization(Map<String, dynamic> decoded) {
