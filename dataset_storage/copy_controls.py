@@ -247,7 +247,7 @@ def _assign(db, p, role, dataset):
 
 def manage(claims, workspace, dataset_id, body):
     from core.db import SessionLocal
-    from firebase_authz.supabase_provider import authorization_context, authorize_dataset
+    from firebase_authz.supabase_provider import authorization_context, _authorize_dataset_in_context
 
     ctx = authorization_context(claims, workspace)
     roles = set(ctx.get('role_ids', []))
@@ -256,12 +256,14 @@ def manage(claims, workspace, dataset_id, body):
     role = next(iter(roles))
     if role == HEAD and 'dataset.manage_acl' not in ctx.get('permissions', []):
         raise AuthzError('Branch access management permission required.')
-    authorize_dataset(claims, workspace, dataset_id,
-                      'dataset.create_working_copy' if role == LEAD else 'dataset.view_original')
+    action = 'dataset.create_working_copy' if role == LEAD else 'dataset.view_original'
     actor = ctx['principal_id']
     p = dict(org=ctx['organization_id'], ws=ctx['workspace_id'], ds=dataset_id, actor=actor)
     kind = body.get('kind', 'list')
     with SessionLocal.begin() as db:
+        # Resolve membership once per request. Recheck scope and current grants
+        # in the transaction that reads or changes this dataset's mandates.
+        _authorize_dataset_in_context(claims, workspace, dataset_id, action, ctx, session=db)
         p['loc'] = db.execute(text("""
             SELECT location_id FROM dataset_authorization
             WHERE organization_id=:org AND dataset_id=:ds AND status='active' AND protected_original
