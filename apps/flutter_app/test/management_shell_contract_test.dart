@@ -488,13 +488,17 @@ void main() {
 
     // Dataset actions consume the backend-provided capability contract;
     // role names are not used as a Flutter authorization boundary.
-    expect(access, contains("bool _can(String capability) => widget.capabilities.contains(capability);"));
+    expect(access, contains('bool _can(String capability) => widget.memberView'));
+    expect(access, contains("? capability == 'dataset.copy.request' && _memberPermissions.contains('dataset.create_working_copy')"));
+    expect(access, contains(': widget.capabilities.contains(capability);'));
     expect(access, contains("bool get canViewOriginal => _can('dataset.view_original');"));
     expect(access, contains("bool get canUpload => !widget.readOnly &&"));
     expect(access, contains("_can('dataset.upload.direct')"));
     expect(access, contains("bool get canDelete => !widget.readOnly && _can('dataset.delete');"));
     expect(access, contains('bool get canCopy => !widget.readOnly &&'));
-    expect(access, contains("widget.canRunAnalysis && !canViewOriginal"));
+    expect(access, contains("_analysisAllowed && !canViewOriginal"));
+    expect(access, contains("? _memberPermissions.contains('analysis.run') : widget.canRunAnalysis;"));
+    expect(access, contains("!widget.memberView || _memberPermissions.contains('dataset.create_working_copy')"));
     expect(access, contains("_can('dataset.upload_grants.manage')"));
     expect(access, contains("_can('dataset.copy_requests.review')"));
     expect(access, contains("_can('dataset.proposal.review')"));
