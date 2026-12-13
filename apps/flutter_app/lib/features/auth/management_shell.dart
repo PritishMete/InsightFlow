@@ -453,10 +453,11 @@ class _ManagementShellState extends State<ManagementShell> {
     }
   }
 
-  void _restoreOnce(String? scope) {
-    if (_restoredNavigation) return;
+  void _restoreOnce(String? navigationScope) {
+    if (_restoredNavigation || navigationScope == null ||
+        navigationScope != RefreshNavigation.scope) return;
     _restoredNavigation = true;
-    _restoreNavigation(scope);
+    _restoreNavigation(navigationScope);
   }
 
   void _restoreNavigation(String? scope) {
