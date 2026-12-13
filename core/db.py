@@ -115,11 +115,30 @@ def init_db() -> None:
     from query_history import models as _history_models       # noqa: F401
     from plan_cache import models as _plan_cache_models        # noqa: F401
 
-    Base.metadata.create_all(bind=engine)
-    _add_missing_columns()
+    # NullPool closes the physical connection after each checkout. Bind the
+    # entire startup check to one transaction, including any required DDL.
+    with engine.begin() as conn:
+        names = {table.name for table in Base.metadata.sorted_tables}
+        existing = table_columns(conn, names)
+        if names.difference(existing):
+            Base.metadata.create_all(bind=conn)
+            existing = table_columns(conn, names)
+        _add_missing_columns(conn, existing)
 
 
-def _add_missing_columns() -> None:
+def table_columns(conn, names):
+    """Reflect only requested default-schema tables, in a single batch."""
+    if not names:
+        return {}
+    columns = inspect(conn).get_multi_columns(filter_names=sorted(names))
+    return {
+        table: {column["name"] for column in fields}
+        for (schema, table), fields in columns.items()
+        if schema is None and table in names
+    }
+
+
+def _add_missing_columns(conn, existing) -> None:
     """`create_all` (above) only CREATES tables that don't exist yet — it
     never ALTERs a table that's already there, so a column added to a
     models.py after a database has already been deployed (e.g.
@@ -134,11 +153,10 @@ def _add_missing_columns() -> None:
     or existing queries. Safe to call on every startup: columns that
     already exist are simply skipped.
     """
-    inspector = inspect(engine)
     for table in Base.metadata.sorted_tables:
-        if not inspector.has_table(table.name):
-            continue  # brand-new table — create_all already built it in full
-        existing_columns = {col["name"] for col in inspector.get_columns(table.name)}
+        if table.name not in existing:
+            raise RuntimeError("A required application table was not created.")
+        existing_columns = existing[table.name]
         for column in table.columns:
             if column.name in existing_columns:
                 continue
@@ -147,5 +165,4 @@ def _add_missing_columns() -> None:
                 # already have rows — skip; this should be a real migration.
                 continue
             ddl_type = column.type.compile(dialect=engine.dialect)
-            with engine.begin() as conn:
-                conn.execute(text(f'ALTER TABLE {table.name} ADD COLUMN "{column.name}" {ddl_type}'))
+            conn.execute(text(f'ALTER TABLE {table.name} ADD COLUMN "{column.name}" {ddl_type}'))
