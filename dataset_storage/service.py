@@ -20,6 +20,7 @@ from firebase_authz.supabase_provider import (
     authorize,
     authorize_dataset_upload_scope,
     authorize_dataset,
+    _authorize_dataset_in_context,
     authorize_working_copy,
     create_working_copy,
     delete_dataset_authorization,
@@ -148,14 +149,25 @@ def _authorize_delete(claims: dict[str, Any], workspace_id: str) -> dict[str, An
 
 
 def _authorize_dataset(
-    claims: dict[str, Any], workspace_id: str, dataset_id: str, action: str
+    claims: dict[str, Any], workspace_id: str, dataset_id: str, action: str,
+    *, read_context=None, read_session=None,
 ):
     # Every managed-dataset operation must resolve the dataset resource itself.
     # Do not short-circuit owners/managers through workspace-only permission
     # checks: the managed dataset is the resource boundary for profile, rows,
     # download, and working-copy operations.
-    context = _authorization_context(claims, workspace_id)
-    scope = authorize_dataset(claims, workspace_id, dataset_id, action)
+    if read_context is None:
+        context = _authorization_context(claims, workspace_id)
+        scope = authorize_dataset(claims, workspace_id, dataset_id, action)
+    else:
+        # Reuse only the server-side membership from this request. Every item
+        # still needs its own live ACL, branch assignment and lifecycle check.
+        if read_session is None or action not in {"dataset.view_original", "dataset.create_working_copy"}:
+            raise AuthzError("Invalid dataset read scope.")
+        context = read_context
+        scope = _authorize_dataset_in_context(
+            claims, workspace_id, dataset_id, action, context, session=read_session
+        )
 
     # Authorization grants can be temporarily stale while deletion is being
     # finalized. Treat the database lifecycle state as authoritative too, so a
@@ -163,7 +175,7 @@ def _authorize_dataset(
     # readable or writable again.
     from core.db import SessionLocal
 
-    db = SessionLocal()
+    db = read_session if read_session is not None else SessionLocal()
     try:
         dataset = db.get(Dataset, dataset_id)
         if (
@@ -173,7 +185,8 @@ def _authorize_dataset(
         ):
             raise FileNotFoundError("Dataset not found.")
     finally:
-        db.close()
+        if read_session is None:
+            db.close()
     return scope
 
 
@@ -349,7 +362,8 @@ def list_authorized_datasets(
                     continue
                 try:
                     scope = _authorize_dataset(
-                        claims, workspace_id, dataset.dataset_id, action
+                        claims, workspace_id, dataset.dataset_id, action,
+                        read_context=context, read_session=repo.db,
                     )
                 except AuthzError:
                     continue
@@ -530,11 +544,14 @@ def get_managed_dataset_rows(
 ) -> dict[str, Any]:
     claims = _claims(token)
     context = _authorization_context(claims, workspace_id)
-    _authorize_dataset(claims, workspace_id, dataset_id, "dataset.view_original")
     from core.db import SessionLocal
 
     repo = DatasetRepository(SessionLocal())
     try:
+        _authorize_dataset(
+            claims, workspace_id, dataset_id, "dataset.view_original",
+            read_context=context, read_session=repo.db,
+        )
         organization_id = str(context["organization_id"])
         dataset = repo.get_by_id(dataset_id)
         if dataset is None or dataset.organization_id != organization_id:
@@ -543,7 +560,15 @@ def get_managed_dataset_rows(
         if version is None or version.status != "ready":
             raise FileNotFoundError("Dataset version not found.")
         rows = repo.get_rows(version.version_pk, limit=limit, offset=offset)
+        # Include ordered headings on page one, bound to the same checked
+        # version as the rows. The grid needs no second profile request.
+        first_page = {}
+        if offset == 0:
+            first_page["column_names"] = [
+                column.column_name for column in repo.get_columns_for_version(version.version_pk)
+            ]
         return {
+            **first_page,
             "dataset_id": dataset_id,
             "version_id": version.version_id,
             "row_count": version.row_count,
