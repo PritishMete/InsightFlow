@@ -191,6 +191,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
   // ── Analysis ──────────────────────────────────────────────────────────────
   Map<String, dynamic>? analysisData;
   bool isLoading = false;
+  String? _managedLoadError;
   late String _selectedView = _validView(widget.initialView);
   String get selectedView => _selectedView;
   set selectedView(String value) {
@@ -5879,9 +5880,10 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         (datasetId == null || datasetId.isEmpty)) {
       throw "Managed dataset or working-copy identity is missing.";
     }
+    final workspaceAtStart = insightFlowWorkspaceId;
     final headers = await supabaseAuthHeaders();
-    if (insightFlowWorkspaceId.isNotEmpty) {
-      headers['X-InsightFlow-Workspace-ID'] = insightFlowWorkspaceId;
+    if (workspaceAtStart.isNotEmpty) {
+      headers['X-InsightFlow-Workspace-ID'] = workspaceAtStart;
     }
     final query = <String, String>{'preview_limit': '5'};
     late final Uri uri;
@@ -5902,9 +5904,33 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         '$insightFlowBackendBaseUrl/v1/managed-datasets/$datasetId/profile',
       ).replace(queryParameters: query);
     }
-    final response = await http.get(uri, headers: headers).timeout(
-      const Duration(seconds: 30),
-    );
+    // Retry only an idempotent profile read. Keep one total deadline and
+    // leave permission denials, rate limits and all writes untouched.
+    final elapsed = Stopwatch()..start();
+    Future<http.Response> readProfile() async {
+      try {
+        final first = await http.get(uri, headers: headers);
+        const transient = {502, 503, 504};
+        if (!transient.contains(first.statusCode)) return first;
+      } on http.ClientException {
+        // One reconnect for a dropped connection.
+      }
+      if (!mounted || insightFlowWorkspaceId != workspaceAtStart) {
+        throw StateError('The active workspace changed.');
+      }
+      if (elapsed.elapsed >= const Duration(seconds: 29)) {
+        throw TimeoutException('Profile read deadline reached.');
+      }
+      return http.get(uri, headers: headers);
+    }
+    final response = await readProfile().timeout(const Duration(seconds: 30));
+    if (!mounted || insightFlowWorkspaceId != workspaceAtStart) {
+      throw StateError('The active workspace changed.');
+    }
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      _managedLoadError = 'Access could not be verified. Return to your datasets and check your permissions.';
+      throw StateError('Access could not be verified.');
+    }
     final decoded = decodeBackendResponse(
       response.body,
       statusCode: response.statusCode,
@@ -5918,10 +5944,15 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
   }
 
   Future<void> analyzeData() async {
-    setState(() => isLoading = true);
+    if (isManagedDatasetSession && isLoading) return;
+    setState(() {
+      isLoading = true;
+      _managedLoadError = null;
+    });
     try {
       if (isManagedDatasetSession) {
         final decoded = await _loadManagedDatasetProfile();
+        if (!mounted) return;
         final schema = decoded['schema'] is List
             ? (decoded['schema'] as List)
                   .whereType<Map>()
@@ -6119,7 +6150,14 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       // silently skipped when the Office/Excel bridge is still busy.
       await _syncQualityReport(decoded);
     } catch (e) {
-      showError(e.toString());
+      if (!mounted) return;
+      if (isManagedDatasetSession && analysisData == null) {
+        _managedLoadError ??= e is TimeoutException
+            ? 'The dataset took too long to load. Check your connection and retry.'
+            : 'Could not load this dataset. Retry or return to your datasets.';
+      } else {
+        showError(e.toString());
+      }
     } finally {
       if (mounted) setState(() => isLoading = false);
     }
@@ -6680,6 +6718,20 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
   }
 
   Widget _buildBody() {
+    if (isManagedDatasetSession && _managedLoadError != null && !isLoading) {
+      return Center(child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.info_outline, color: TechColors.textPrimary, size: 32),
+          const SizedBox(height: 14),
+          Text(_managedLoadError!, textAlign: TextAlign.center,
+              style: const TextStyle(color: TechColors.textPrimary)),
+          const SizedBox(height: 16),
+          FilledButton.icon(onPressed: analyzeData,
+              icon: const Icon(Icons.refresh), label: const Text('Retry')),
+        ]),
+      ));
+    }
     // The dedicated workspace must render even before an Excel scan exists.
     // In particular, managed working-copy sessions load their profile on entry
     // and must not be routed back to the generic empty-state/pipeline screen.
