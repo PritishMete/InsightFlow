@@ -2,7 +2,23 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../lib/core/auth/oauth_callback_cleanup_logic.dart';
+
 void main() {
+  test('expired magic links take priority over generic denial', () {
+    for (final suffix in [
+      '#error=access_denied&error_code=otp_expired',
+      '?error=access_denied&error_code=otp_expired',
+      '?error_code=otp_expired#error=access_denied',
+    ]) {
+      final message = insightFlowRedirectError(Uri.parse('https://example.org/$suffix'));
+      expect(message, contains('Send magic link'));
+      expect(message, isNot(contains('Google')));
+    }
+    expect(insightFlowRedirectError(Uri.parse('/?code=example')), isNull);
+    expect(insightFlowRedirectError(Uri.parse('/#error_code=user_cancelled')),
+        contains('Google sign-in was cancelled'));
+  });
   test(
     'invalid refresh sessions are cleared instead of remaining authenticated',
     () {
