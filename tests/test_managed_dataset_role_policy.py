@@ -12,6 +12,9 @@ class _Result:
     def mappings(self):
         return self
 
+    def __iter__(self):
+        return iter(self._scalars)
+
     def first(self):
         return self._row
 
