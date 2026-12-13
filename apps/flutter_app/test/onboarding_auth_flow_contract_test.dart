@@ -422,7 +422,17 @@ void main() {
     expect(activeBlock, contains("case 'branch_head':"));
     expect(activeBlock, contains("case 'manager':"));
     expect(activeBlock, contains("case 'employee':"));
-    expect(activeBlock, contains('const DataScreen()'));
+    final employeeBlock = activeBlock.substring(
+      activeBlock.indexOf("case 'employee':"),
+      activeBlock.indexOf("case 'external_viewer':"),
+    );
+    expect(employeeBlock, contains('isRunningInsideOffice'));
+    expect(employeeBlock, contains('analysisAuthorized: _excelAnalysisAuthorized'));
+    expect(employeeBlock, contains('ManagedDatasetAccessWorkspace(memberView: true)'));
+    final datasets = File('lib/features/auth/managed_dataset_access_workspace.dart').readAsStringSync();
+    expect(datasets, contains("_memberPermissions.contains('analysis.run')"));
+    expect(datasets, contains('managedWorkingCopyId: workingCopyId'));
+    expect(datasets, contains('authorized: _analysisAllowed && !widget.readOnly'));
     expect(activeBlock, contains("case 'external_viewer':"));
     expect(activeBlock, contains('ManagedDatasetAccessWorkspace('));
     expect(activeBlock, contains('readOnly: true'));
