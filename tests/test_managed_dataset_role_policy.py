@@ -805,3 +805,38 @@ def test_inactive_external_viewer_cannot_use_stale_member_role_grant(monkeypatch
             "dataset-stale-viewer",
             "dataset.view_original",
         )
+
+
+@pytest.mark.parametrize('role,expected', [(None, True), ('team_lead', True), ('manager', False)])
+def test_optional_branch_role_is_typed_and_scoped(monkeypatch, role, expected):
+    import sqlite3
+    from contextlib import closing
+
+    class BranchDb:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, statement, params):
+            sql = str(statement)
+            # psycopg sends a NULL without a type. Its first use must have a type.
+            assert 'CAST(:role_id AS TEXT) IS NULL' in sql
+            return _Result(scalar=db.execute(sql, params).fetchone())
+
+    with closing(sqlite3.connect(':memory:')) as db:
+        db.executescript("""
+            CREATE TABLE organizational_assignments AS SELECT 'org' organization_id,
+                'lead' principal_id, 'team_lead' role_id, 'east' location_id, 'active' status;
+            CREATE TABLE member_roles AS SELECT organization_id, principal_id, role_id FROM organizational_assignments;
+            CREATE TABLE organization_members AS SELECT organization_id, principal_id, 'ws' workspace_id, status FROM organizational_assignments;
+            CREATE TABLE locations AS SELECT organization_id, location_id, status FROM organizational_assignments;
+        """)
+        monkeypatch.setattr(supabase_provider, 'SessionLocal', BranchDb)
+        check = supabase_provider._has_active_branch_assignment
+        assert check('org', 'ws', 'lead', 'east', role_id=role) is expected
+        assert not check('org', 'ws', 'lead', 'west', role_id=role)
+        assert not check('org', 'other', 'lead', 'east', role_id=role)
+        db.execute("UPDATE organizational_assignments SET status='inactive'")
+        assert not check('org', 'ws', 'lead', 'east', role_id=role)
