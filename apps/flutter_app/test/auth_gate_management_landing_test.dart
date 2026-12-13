@@ -5,6 +5,27 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/core/auth/authenticated_http.dart';
 
 void main() {
+  test('professional invitations use member navigation without elevating mixed roles', () {
+    for (final title in const [
+      'data_analyst',
+      'senior_data_analyst',
+      'business_analyst',
+      'data_scientist',
+      'data_engineer',
+      'ml_engineer',
+      'analytics_engineer',
+      'bi_developer',
+      'data_architect',
+      'data_quality_analyst',
+      'data_governance_analyst',
+    ]) {
+      expect(resolveInsightFlowLandingRole([title]), 'employee');
+      expect(resolveInsightFlowLandingRole([title, 'manager']), isNull);
+      expect(resolveInsightFlowLandingRole([title, 'external_viewer']), isNull);
+    }
+    expect(resolveInsightFlowLandingRole(['data_analyst', 'data_engineer']), isNull);
+  });
+
   test('active-member routing uses authoritative role resolution', () {
     final source =
         File('lib/features/auth/auth_gate.dart').readAsStringSync();
