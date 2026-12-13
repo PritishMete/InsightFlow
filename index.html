@@ -3,10 +3,21 @@
 <head>
   <base href="/">
   <meta charset="UTF-8">
-  <meta name="detail-analysis-build-id" content="3b83881ea36f4baf96e0b904df771f60a743006b">
+  <meta name="detail-analysis-build-id" content="b02363e235c6b82381357ba3318bc2b180a145bb">
   <meta name="google-signin-client_id" content="791927014116-q7fn5ki7os8qtf2i3orm5rqk54b8e46i.apps.googleusercontent.com">
   <title>InsightFlow</title>
 
+  <!-- Office.js may disable History methods even in a standalone browser.
+       Capture native methods before loading the first external script. -->
+  <script>
+    var insightFlowNativeHistory = (function () {
+      try {
+        return { pushState: window.history.pushState, replaceState: window.history.replaceState };
+      } catch (_) {
+        return null;
+      }
+    })();
+  </script>
   <!-- Office.js MUST come first -->
   <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
   <script>
@@ -17,6 +28,16 @@
     // their native History implementation unchanged.
     (function ensureHistoryApi() {
       try {
+        var nativeMethods = insightFlowNativeHistory;
+        insightFlowNativeHistory = null;
+        if (window.history && nativeMethods) {
+          ["pushState", "replaceState"].forEach(function (name) {
+            if (typeof window.history[name] !== "function" &&
+                typeof nativeMethods[name] === "function") {
+              try { window.history[name] = nativeMethods[name]; } catch (_) {}
+            }
+          });
+        }
         if (window.history &&
             typeof window.history.replaceState === "function" &&
             typeof window.history.pushState === "function") {
@@ -70,7 +91,7 @@
 
     // Flutter reads buildConfig while evaluating the bootstrap script, so it
     // must be installed before the script is appended to the document.
-    var buildCommit = "3b83881ea36f4baf96e0b904df771f60a743006b";
+    var buildCommit = "b02363e235c6b82381357ba3318bc2b180a145bb";
     window._flutter = window._flutter || {};
     window._flutter.buildConfig = {
       builds: [{
