@@ -561,7 +561,15 @@ void main() {
     expect(shell, contains('ManagedDatasetAccessWorkspace'));
     expect(shell, isNot(contains("actionLabel: 'OPEN MANAGED DATASETS'")));
     expect(workspace, contains('/v1/managed-datasets'));
-    expect(workspace, contains('/profile?preview_limit=5'));
+    final grid = workspace.substring(workspace.indexOf('Future<void> _select('),
+        workspace.indexOf('Future<void> _requestCopy('));
+    final rows = grid.indexOf("_get(path + '/rows?'");
+    final fallback = grid.indexOf('if (names == null)');
+    expect(rows, greaterThanOrEqualTo(0));
+    expect(fallback, greaterThan(rows));
+    expect(grid.indexOf('/profile?'), greaterThan(fallback));
+    expect(grid, contains("page['column_names']"));
+    expect(grid, contains('selection == _selectionGeneration'));
     expect(workspace, contains('/rows?'));
     expect(workspace, contains("'limit=' + pageSize.toString()"));
     expect(workspace, contains('/working-copies'));
