@@ -130640,7 +130640,7 @@ $S:0}
 A.b6u.prototype={
 $1(a){var s,r,q=this,p="dataset.view_original"
 if(!q.c){s=q.b
-s=s.c==null||q.d!==s.y||s.a.r||!s.cO(p)||s.gBo()||q.e!=$.cY||q.f!==$.d3}else s=!0
+s=s.c==null||q.d!==s.y||s.a.r||!s.cO(p)||q.e!=$.cY||q.f!==$.d3}else s=!0
 if(s)return
 s=q.a
 if(s.a==null){r=q.b
@@ -130651,7 +130651,9 @@ $1(a){return this.a.hI(0,"/v1/managed-datasets/"+A.eC(2,a,B.R,!1)+"/rows?limit=1
 $S:727}
 A.b6p.prototype={
 $1(a){var s,r
-if(this.b==null&&this.a.a.f&&t.f.b(a)){s=J.k(a,"datasets")
+if(this.b==null){r=this.a
+r=r.a.f&&!r.gBo()&&t.f.b(a)}else r=!1
+if(r){s=J.k(a,"datasets")
 if(t.j.b(s)&&J.ef(s)&&t.f.b(J.cZ(s))){r=J.k(J.cZ(s),"dataset_id")
 r=r==null?null:J.l(r)
 this.c.$1(r)}}return a},
