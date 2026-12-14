@@ -28,7 +28,7 @@ class FakeRepository:
         return self.datasets[offset : offset + limit]
 
     def list_versions(self, dataset_id):
-        return []
+        raise AssertionError("no per-item version history query")
 
     def close(self):
         self.closed = True
@@ -42,7 +42,7 @@ def _setup_catalogue(monkeypatch, datasets, *, roles=None, denied_ids=None):
     monkeypatch.setattr(
         managed_service,
         "_authorization_context",
-        lambda _claims, _workspace: {
+        lambda _claims, _workspace, *, session: {
             "organization_id": "org-test",
             "role_ids": roles or ["organization_owner"],
         },
@@ -52,6 +52,14 @@ def _setup_catalogue(monkeypatch, datasets, *, roles=None, denied_ids=None):
     )
 
     denied = set(denied_ids or [])
+
+    def page_versions(db, ids):
+        assert db is repo.db
+        assert denied.isdisjoint(ids)
+        assert len(ids) <= 100
+        return {}
+
+    monkeypatch.setattr(managed_service, "_page_versions", page_versions)
 
     def authorize(_claims, _workspace, dataset_id, _action, *, read_context, read_session):
         assert read_context["organization_id"] == "org-test"
@@ -64,7 +72,7 @@ def _setup_catalogue(monkeypatch, datasets, *, roles=None, denied_ids=None):
     monkeypatch.setattr(
         managed_service,
         "_structured_summary",
-        lambda dataset, version_count: {
+        lambda dataset, version_count, *, versions: {
             "dataset_id": dataset.dataset_id,
             "dataset_name": dataset.dataset_name or dataset.dataset_id,
             "display_name": dataset.dataset_name or dataset.dataset_id,
@@ -199,3 +207,32 @@ def test_read_scope_rechecks_each_resource_and_tombstone(monkeypatch):
     with pytest.raises(FileNotFoundError):
         read("gone")
     assert checked == [(session, key) for key in ("ok", "denied", "gone")]
+
+def test_authorized_page_loads_current_versions_and_counts_in_one_query():
+    from sqlalchemy import create_engine, event
+    from sqlalchemy.orm import Session
+    from datasets.models import Dataset, DatasetVersion
+
+    engine = create_engine("sqlite://")
+    Dataset.__table__.create(engine)
+    DatasetVersion.__table__.create(engine)
+    with Session(engine) as db:
+        for key in ("one", "two", "other"):
+            db.add(Dataset(dataset_id=key, organization_id="org", dataset_name=key,
+                           schema_hash="x", file_hash="x", source_type="csv",
+                           current_version_id="v2"))
+        for number in (1, 2):
+            db.add(DatasetVersion(dataset_id="one", version_id=f"v{number}",
+                                  version_number=number, file_hash="x",
+                                  original_filename=f"version{number}.csv"))
+        db.commit()
+        statements = []
+        event.listen(engine, "before_cursor_execute", lambda *args: statements.append(args[2]))
+        assert managed_service._page_versions(db, []) == {}
+        page = managed_service._page_versions(db, ["one", "two"])
+        assert set(page) == {"one", "two"}
+        assert page["two"] == (0, [])
+        assert page["one"][0] == 2
+        assert [v.version_id for v in page["one"][1]] == ["v2"]
+        assert len(statements) == 1
+    engine.dispose()
