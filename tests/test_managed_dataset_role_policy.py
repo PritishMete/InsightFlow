@@ -1097,3 +1097,72 @@ def test_copy_controls_http_scope(monkeypatch, actor, parents, kind, delegate, a
             assert writes[-1]['action'] == 'dataset.copy.' + kind + ('.grant' if allow else '.revoke')
             if kind == 'copy':
                 assert writes[0] == ('grant' if allow else 'revoke')
+
+
+@pytest.mark.parametrize('role,action,status,allowed', [
+    ('manager', 'download_request', 'blocked', True),
+    ('manager', 'download_approve', 'pending', False),
+    ('manager', 'download_revoke', 'approved', False),
+    ('manager', 'download_request', 'approved', False),
+    ('team_lead', 'download_approve', 'pending', False),
+    ('organization_owner', 'download_approve', 'pending', False),
+    ('branch_head', 'download_approve', 'blocked', False),
+    ('branch_head', 'download_approve', 'pending', True),
+    ('branch_head', 'download_deny', 'pending', True),
+    ('branch_head', 'download_revoke', 'approved', True),
+])
+def test_original_download_decisions(role, action, status, allowed):
+    from dataset_storage.copy_controls import _export_transition
+    assert _export_transition(role, action, status) is allowed
+
+
+def test_manager_original_export_checks_live_approval(monkeypatch):
+    from dataset_storage import copy_controls as controls
+    from firebase_authz.service import AuthzError
+
+    people = {'boss': {'role': 'branch_head', 'assignments': {'bh1'}},
+              'manager': {'role': 'manager', 'assignments': {'ma1'}}}
+    monkeypatch.setattr(controls, '_members', lambda db, params: people)
+    context = dict(role_ids=['manager'], workspace_id='w', organization_id='o', principal_id='manager')
+    scope = dict(protected_original=True, location_id='branch')
+    pending, approvals = controls._export_keys(
+        dict(org='o', ws='w', loc='branch', ds='one', version='v1'), people, 'manager')
+    active = [approvals['boss']]
+
+    class Session:
+        def execute(self, statement, params):
+            assert params['actor'] == 'manager'
+            return _Result(scalar=entries)
+
+    def download(dataset='one', version='v1', current='v1'):
+        controls.require_download(Session(), context, scope, dataset, version, current)
+
+    for entries in ([], [pending], ['dataset.view_original', 'dataset.create_working_copy', 'dataset.upload']):
+        with pytest.raises(AuthzError):
+            download()
+    entries = active
+    download()
+    with pytest.raises(AuthzError):
+        download('other')
+    with pytest.raises(AuthzError):
+        download(current='v2')
+    with pytest.raises(AuthzError):
+        download(version='v2', current='v2')
+    for key in ('organization_id', 'workspace_id'):
+        saved = context[key]
+        context[key] = 'different'
+        with pytest.raises(AuthzError):
+            download()
+        context[key] = saved
+    scope['location_id'] = 'other'
+    with pytest.raises(AuthzError):
+        download()
+    scope['location_id'] = 'branch'
+    people['boss']['assignments'] = {'bh2'}
+    with pytest.raises(AuthzError):
+        download()
+    people['boss']['assignments'] = {'bh1'}
+    entries = []
+    with pytest.raises(AuthzError):
+        download()
+
