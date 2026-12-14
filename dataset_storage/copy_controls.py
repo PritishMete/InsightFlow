@@ -1,6 +1,7 @@
 """Narrow delegation of working-copy distribution. Never authorizes original writes."""
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
 
@@ -245,6 +246,106 @@ def _assign(db, p, role, dataset):
         db.execute(text(statement), args)
 
 
+# Approval lives in the existing restricted resource ACL. Generic grant endpoints
+# cannot issue these entries. Never interpret copy or upload authority as export.
+_EXPORT = 'dataset.original_export:'
+
+
+def _export_keys(p, people, manager):
+    """A replacement version, branch transfer or reassignment invalidates approval."""
+    member = people.get(manager)
+    if not member or member['role'] != MANAGER or not p['version']:
+        raise AuthzError('Active Manager assignment and published version required.')
+    scope = [p['org'], p['ws'], p['loc'], p['ds'], p['version'], manager, sorted(member['assignments'])]
+
+    def key(extra):
+        return _EXPORT + hashlib.sha256(json.dumps(scope + extra).encode()).hexdigest()
+
+    return key(['pending']), {
+        uid: key(['approved', uid, sorted(person['assignments'])])
+        for uid, person in people.items() if person['role'] == HEAD and uid != manager
+    }
+
+
+def _export_status(entries, pending, approvals):
+    if any(value in entries for value in approvals.values()):
+        return 'approved'
+    return 'pending' if pending in entries else 'blocked'
+
+
+def require_download(db, ctx, scope, dataset_id, version_id, current_version):
+    roles = set(ctx.get('role_ids') or ())
+    if MANAGER not in roles:
+        if not roles.intersection({'organization_owner', HEAD, 'external_viewer'}):
+            raise AuthzError('Original download denied.')
+        return  # The normal original-read ACL has already been checked.
+    if (roles != {MANAGER} or not scope.get('protected_original') or not scope.get('location_id')
+            or not version_id or version_id != current_version):
+        raise AuthzError('Only the approved current version can be downloaded.')
+    p = dict(org=ctx['organization_id'], ws=ctx['workspace_id'], ds=dataset_id,
+             loc=scope['location_id'], version=version_id, actor=ctx['principal_id'])
+    pending, approvals = _export_keys(p, _members(db, p), p['actor'])
+    entries = db.execute(text('''
+        SELECT permissions FROM resource_grants WHERE organization_id=:org
+        AND resource_id=:ds AND principal_id=:actor FOR SHARE
+    '''), p).scalar_one_or_none() or []
+    if _export_status(entries, pending, approvals) != 'approved':
+        raise AuthzError('Branch Head approval is required to download this original.')
+
+
+def _download_control(db, p, role, people, dataset, body):
+    action = body['kind']
+    version = dataset.current_version_id
+    if role not in {HEAD, MANAGER} or not version or body.get('version') != version:
+        raise AuthzError('Refresh the current branch dataset before managing downloads.')
+    p = dict(p, version=version)
+    managers = [uid for uid, person in people.items() if person['role'] == MANAGER
+                and (role == HEAD or uid == p['actor'])]
+    grants = dict(db.execute(text('''
+        SELECT principal_id, permissions FROM resource_grants WHERE organization_id=:org
+        AND resource_id=:ds AND principal_id=ANY(:managers) FOR UPDATE
+    '''), dict(p, managers=managers)).all()) if managers else {}
+    choices = []
+    for uid in managers:
+        pending, approvals = _export_keys(p, people, uid)
+        status = _export_status(grants.get(uid, []), pending, approvals)
+        choices.append(dict(recipient=uid, member=people[uid]['label'], status=status))
+    if action == 'download_list':
+        return {'choices': choices, 'review': role == HEAD}
+    target = body.get('recipient')
+    choice = next((item for item in choices if item['recipient'] == target), None)
+    if not choice or not _export_transition(role, action, choice['status']):
+        raise AuthzError('Download decision denied or already changed. Refresh and try again.')
+    pending, approvals = _export_keys(p, people, target)
+    entries = [v for v in grants.get(target, []) if not v.startswith(_EXPORT)]
+    if action == 'download_request':
+        entries.append(pending)
+    elif action == 'download_approve':
+        entries.append(approvals[p['actor']])
+    db.execute(text('''
+        INSERT INTO resource_grants(organization_id, resource_id, principal_id, permissions)
+        VALUES (:org,:ds,:target,CAST(:entries AS jsonb))
+        ON CONFLICT (organization_id,resource_id,principal_id)
+        DO UPDATE SET permissions=EXCLUDED.permissions
+    '''), dict(p, target=target, entries=json.dumps(entries)))
+    db.execute(text('''
+        INSERT INTO audit_events(event_id,organization_id,actor_principal_id,action,outcome,metadata)
+        VALUES (:id,:org,:actor,:action,'succeeded',CAST(:metadata AS jsonb))
+    '''), dict(p, id='evt_'+uuid.uuid4().hex, action='dataset.'+action,
+               metadata=json.dumps(dict(dataset_id=p['ds'], location_id=p['loc'],
+                                        version_id=version, recipient=target))))
+    return {'success': True}
+
+
+def _export_transition(role, action, status):
+    return (role, action, status) in {
+        (MANAGER, 'download_request', 'blocked'),
+        (HEAD, 'download_approve', 'pending'),
+        (HEAD, 'download_deny', 'pending'),
+        (HEAD, 'download_revoke', 'approved'),
+    }
+
+
 def manage(claims, workspace, dataset_id, body):
     from core.db import SessionLocal
     from firebase_authz.supabase_provider import authorization_context, _authorize_dataset_in_context
@@ -275,6 +376,8 @@ def manage(claims, workspace, dataset_id, body):
         people = _members(db, p)
         if actor not in people or people[actor]['role'] != role:
             raise AuthzError('Active branch assignment required.')
+        if kind in ('download_list', 'download_request', 'download_approve', 'download_deny', 'download_revoke'):
+            return _download_control(db, p, role, people, dataset, body)
         rules = {(r['delegate_id'], r['recipient_id']): r for r in db.execute(text(
             'SELECT * FROM dataset_copy_mandates WHERE '+_SCOPE+' FOR UPDATE'), p).mappings()}
         choices = list(_choices(actor, people, rules))
