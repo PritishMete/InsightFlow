@@ -410,6 +410,10 @@ def list_authorized_datasets(
             if privileged:
                 count, versions = page_versions.get(dataset.dataset_id, (0, []))
                 item = _structured_summary(dataset, count, versions=versions)
+                if "manager" in roles:
+                    item["original_download"] = "approval_required"
+                elif roles == {"branch_head"} and "dataset.manage_acl" in context.get("permissions", []):
+                    item["original_download"] = "review"
                 item["location_id"] = (
                     str(scope.get("location_id"))
                     if scope.get("location_id") is not None
@@ -786,20 +790,28 @@ def stream_managed_dataset_csv(
     version_id: str | None = None,
 ) -> tuple[Iterator[bytes], dict[str, Any]]:
     claims = _claims(token)
-    context = _authorization_context(claims, workspace_id)
-    _authorize_dataset(claims, workspace_id, dataset_id, "dataset.view_original")
     from core.db import SessionLocal
+    from .copy_controls import require_download
 
     repo = DatasetRepository(SessionLocal())
-    organization_id = str(context["organization_id"])
-    dataset = repo.get_by_id(dataset_id)
-    if dataset is None or dataset.organization_id != organization_id:
+    try:
+        context = _authorization_context(claims, workspace_id, session=repo.db)
+        scope = _authorize_dataset(
+            claims, workspace_id, dataset_id, "dataset.view_original",
+            read_context=context, read_session=repo.db,
+        )
+        organization_id = str(context["organization_id"])
+        dataset = repo.get_by_id(dataset_id)
+        if dataset is None or dataset.organization_id != organization_id:
+            raise FileNotFoundError("Dataset not found.")
+        version = repo.get_version(dataset_id, version_id)
+        if version is None or version.status != "ready":
+            raise FileNotFoundError("Dataset version not found.")
+        # Approval is checked at export time, before either streaming path.
+        require_download(repo.db, context, scope, dataset_id, version.version_id, dataset.current_version_id)
+    except Exception:
         repo.db.close()
-        raise FileNotFoundError("Dataset not found.")
-    version = repo.get_version(dataset_id, version_id)
-    if version is None or version.status != "ready":
-        repo.db.close()
-        raise FileNotFoundError("Dataset version not found.")
+        raise
 
     if version.storage_provider == "oracle_object_storage":
         # Capture scalars before releasing the DB session. The authorization checks
