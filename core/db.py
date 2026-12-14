@@ -26,7 +26,7 @@
 import os
 from pathlib import Path
 
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import bindparam, create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 
@@ -100,7 +100,7 @@ def get_db():
         db.close()
 
 
-def init_db() -> None:
+def init_db(*, extra_tables=()):
     """Creates every table registered on `Base.metadata`. Call ONCE at app
     startup (see INTEGRATION.md) — safe to call repeatedly, it's a no-op for
     tables that already exist. Must run AFTER all feature models.py modules
@@ -117,19 +117,39 @@ def init_db() -> None:
 
     # NullPool closes the physical connection after each checkout. Bind the
     # entire startup check to one transaction, including any required DDL.
+    # Additional names are read only and never added to Base.metadata.
     with engine.begin() as conn:
         names = {table.name for table in Base.metadata.sorted_tables}
-        existing = table_columns(conn, names)
+        requested = names.union(extra_tables)
+        existing = table_columns(conn, requested)
         if names.difference(existing):
             Base.metadata.create_all(bind=conn)
-            existing = table_columns(conn, names)
+            existing = table_columns(conn, requested)
         _add_missing_columns(conn, existing)
+        return existing
 
 
 def table_columns(conn, names):
     """Reflect only requested default-schema tables, in a single batch."""
     if not names:
         return {}
+    if conn.dialect.name == "postgresql":
+        # Only names are needed. Full type reflection also fetches domains,
+        # enum metadata and defaults over the network on every new instance.
+        statement = text("""
+            SELECT c.relname, a.attname
+            FROM pg_catalog.pg_class AS c
+            JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
+            JOIN pg_catalog.pg_attribute AS a ON a.attrelid = c.oid
+            WHERE c.relname IN :names AND c.relkind IN ('r', 'p', 'f')
+              AND pg_catalog.pg_table_is_visible(c.oid)
+              AND n.nspname <> 'pg_catalog' AND c.relpersistence <> 't'
+              AND a.attnum > 0 AND NOT a.attisdropped
+        """).bindparams(bindparam("names", expanding=True))
+        observed = {}
+        for table, column in conn.execute(statement, {"names": sorted(names)}):
+            observed.setdefault(table, set()).add(column)
+        return observed
     columns = inspect(conn).get_multi_columns(filter_names=sorted(names))
     return {
         table: {column["name"] for column in fields}
@@ -166,3 +186,4 @@ def _add_missing_columns(conn, existing) -> None:
                 continue
             ddl_type = column.type.compile(dialect=engine.dialect)
             conn.execute(text(f'ALTER TABLE {table.name} ADD COLUMN "{column.name}" {ddl_type}'))
+            existing_columns.add(column.name)
