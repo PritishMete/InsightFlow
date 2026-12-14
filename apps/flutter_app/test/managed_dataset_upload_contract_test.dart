@@ -140,7 +140,7 @@ void main() {
         source.indexOf('Future<void> _download('));
     expect(directGrant, contains("result['success'] != true"));
     expect(directGrant, isNot(contains('await _load();')));
-    expect(source, contains('Future<void> _select(Map<String,dynamic> d)'));
+    expect(source, contains('Future<void> _select(Map<String,dynamic> d, {DatasetPreviewRead? preview})'));
     expect(source, contains('Future<void> _requestCopy(String datasetId)'));
     expect(source, contains('Future<void> _decideRequest(String requestId, bool approve)'));
     expect(source, contains('/decision'));

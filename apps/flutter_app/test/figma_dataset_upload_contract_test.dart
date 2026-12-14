@@ -87,7 +87,7 @@ void main() {
     expect(source, contains("'/profile?preview_limit=1&version_id='"));
     expect(source, contains('if (!canViewOriginal) return;'));
     expect(source, contains("'/rows?'"));
-    expect(source, contains('unawaited(_select(ds.first))'));
+    expect(source, contains('unawaited(_select(ds.first, preview: preview))'));
     expect(source, contains('if (!_showAccessControls && error == null)'));
     expect(source, contains('_buildFigmaDatasetUpload()'));
     expect(source, contains('_buildManagedAccessControls()'));

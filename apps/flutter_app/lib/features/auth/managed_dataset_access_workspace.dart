@@ -12,6 +12,7 @@ import '../../core/auth/authenticated_http.dart';
 import '../../core/auth/supabase_auth_service.dart';
 import '../../core/services/diagnostic_telemetry_service.dart';
 import '../../core/navigation/refresh_navigation.dart';
+import 'dataset_preview_read.dart';
 import 'management_navigation.dart';
 import 'management_shimmer.dart';
 
@@ -824,15 +825,42 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       // Dataset visibility and the role/member snapshot are the core view.
       // Catalog and copy-request lists are loaded independently below so a
       // transient failure in either optional panel cannot blank this screen.
-      final values = widget.readOnly || widget.memberView
-          ? await Future.wait([
-              _loadAllAuthorizedDatasets(),
-              _get('/v1/authz/me'),
-            ])
-          : await Future.wait([
-              _loadAllAuthorizedDatasets(),
-              _get('/v1/authz/management'),
-            ]);
+      final scope = RefreshNavigation.scope;
+      final workspace = insightFlowWorkspaceId;
+      final savedId = !hadCoreSnapshot ? RefreshNavigation.read('dataset_selection') : null;
+      DatasetPreviewRead? preview;
+      void startPreview(String? id) {
+        if (hadCoreSnapshot || !mounted || generation != _loadGeneration ||
+            widget.memberView || !canViewOriginal || _showAccessControls ||
+            scope != RefreshNavigation.scope || workspace != insightFlowWorkspaceId) return;
+        preview ??= DatasetPreviewRead.start(
+          id: id, scope: scope, workspace: workspace,
+          canViewOriginal: canViewOriginal,
+          fetch: (key) => _get('/v1/managed-datasets/' + Uri.encodeComponent(key) +
+              '/rows?limit=$pageSize&offset=0'),
+        );
+      }
+
+      final catalogue = _loadAllAuthorizedDatasets();
+      final management = widget.readOnly || widget.memberView
+          ? _get('/v1/authz/me') : _get('/v1/authz/management');
+      if (savedId != null) startPreview(savedId);
+      final values = await Future.wait([
+        catalogue.then((result) {
+          // On a first visit without a saved selection the grid opens the
+          // first authorized dataset. Do not wait for the member list to read it.
+          if (savedId == null && widget.figmaWorkspaceUpload && result is Map) {
+            final items = result['datasets'];
+            if (items is List && items.isNotEmpty && items.first is Map) {
+              startPreview(items.first['dataset_id']?.toString());
+            }
+          }
+          return result;
+        }),
+        management,
+      ]);
+      if (!mounted || generation != _loadGeneration || scope != RefreshNavigation.scope ||
+          (workspace.isNotEmpty && workspace != insightFlowWorkspaceId)) return;
       final ds = ((values[0] as Map?)?['datasets'] as List? ?? const [])
           .whereType<Map>()
           .map((item) => Map<String, dynamic>.from(item))
@@ -843,7 +871,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
           : <String, dynamic>{};
       if (!mounted || generation != _loadGeneration) return;
       final selectedDatasetId = selected?['dataset_id']?.toString() ??
-          (!hadCoreSnapshot ? RefreshNavigation.read('dataset_selection') : null);
+          savedId;
       Map<String, dynamic>? refreshedSelected;
       if (selectedDatasetId != null) {
         for (final item in ds) {
@@ -896,13 +924,13 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       if ((!hadCoreSnapshot || selectedVersionChanged) && refreshedSelected != null) {
         // The persisted ID is only a hint. Reopen it only from the freshly
         // fetched authorized dataset list and load its profile anew.
-        unawaited(_select(refreshedSelected));
+        unawaited(_select(refreshedSelected, preview: preview));
       } else if (widget.figmaWorkspaceUpload &&
           !_showAccessControls &&
           canViewOriginal &&
           selected == null &&
           ds.isNotEmpty) {
-        unawaited(_select(ds.first));
+        unawaited(_select(ds.first, preview: preview));
       }
 
       if (!widget.readOnly) {
@@ -1242,7 +1270,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     } catch (e) { _snack(e); }
   }
 
-  Future<void> _select(Map<String,dynamic> d) async {
+  Future<void> _select(Map<String,dynamic> d, {DatasetPreviewRead? preview}) async {
     final id = d['dataset_id']?.toString();
     if (id == null || id.isEmpty || !mounted) return;
     ++_selectionGeneration;
@@ -1256,25 +1284,39 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       rowsError = null;
     });
     if (!canViewOriginal) return;
-    await _loadRows();
+    await _loadRows(preview: preview);
   }
 
-  Future<void> _loadRows() async {
+  Future<void> _loadRows({DatasetPreviewRead? preview}) async {
     final id = selected?['dataset_id']?.toString();
     if (id == null || id.isEmpty || !mounted || !canViewOriginal) return;
     final generation = ++_rowsGeneration;
     final selection = _selectionGeneration;
     final requestedOffset = offset;
-    final versionId = profile?['version_id']?.toString();
+    final profileVersion = profile?['version_id']?.toString();
+    final catalogVersion = selected?['current_version']?.toString();
+    final versionId = profileVersion ?? (catalogVersion == '' ? null : catalogVersion);
+    final scope = RefreshNavigation.scope;
+    final workspace = insightFlowWorkspaceId;
     final path = '/v1/managed-datasets/' + Uri.encodeComponent(id);
     bool current() => mounted && generation == _rowsGeneration &&
         selection == _selectionGeneration && selected?['dataset_id']?.toString() == id &&
-        requestedOffset == offset && profile?['version_id']?.toString() == versionId;
+        requestedOffset == offset && profile?['version_id']?.toString() == profileVersion &&
+        selected?['current_version']?.toString() == catalogVersion && canViewOriginal &&
+        RefreshNavigation.scope == scope && insightFlowWorkspaceId == workspace;
     if (!rowsLoading || rowsError != null) setState(() { rowsLoading = true; rowsError = null; });
     try {
       final q = 'limit=' + pageSize.toString() + '&offset=' + requestedOffset.toString() +
           ((versionId == null || versionId.isEmpty) ? '' : '&version_id=' + Uri.encodeQueryComponent(versionId));
-      final page = await _get(path + '/rows?' + q);
+      Map? firstPage;
+      if (preview != null && requestedOffset == 0 && preview.scope == scope &&
+          preview.workspace == workspace) {
+        firstPage = await preview.pageFor(
+          datasetId: id, currentVersion: versionId, stillAuthorized: current,
+        );
+        if (!current()) return;
+      }
+      final page = firstPage ?? await _get(path + '/rows?' + q);
       if (!current()) return;
       if (page is! Map || page['dataset_id'] != id || page['rows'] is! List ||
           page['offset'] != requestedOffset || page['version_id'] == null ||
