@@ -77,3 +77,61 @@ def test_postgres_readiness_batches_and_rejects_partial_metadata(monkeypatch):
         with pytest.raises(RuntimeError, match="schema is incomplete"):
             main._verify_required_schema()
     assert engine.connect.call_count == len(reflected) == 3
+
+
+def test_lambda_startup_one_checkout_and_one_catalog_query(monkeypatch):
+    from unittest.mock import MagicMock
+    from sqlalchemy.dialects import postgresql
+    import pytest
+    import main
+    from core import db
+    from security_hardening import DatabaseRateLimiter
+
+    engine = MagicMock()
+    conn = engine.begin.return_value.__enter__.return_value
+    engine.dialect = conn.dialect = postgresql.dialect()
+    monkeypatch.setenv("AWS_LAMBDA_FUNCTION_NAME", "startup-test")
+    monkeypatch.setenv("AUTHZ_PERSISTENCE_PROVIDER", "supabase")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://isolated")
+    monkeypatch.setattr(db, "engine", engine)
+    monkeypatch.setattr(main, "engine", engine)
+    monkeypatch.setattr(main, "_PRODUCTION_READY", False)
+    monkeypatch.setattr(main, "_rate_limiter", DatabaseRateLimiter(engine))
+    columns = {t.name: set(t.columns.keys()) for t in db.Base.metadata.sorted_tables}
+    for name in main._AUTHZ_TABLES:
+        columns.setdefault(name, set()).update(main._REQUIRED_AUTHZ_COLUMNS.get(name, {"id"}))
+    columns["api_rate_limit_buckets"] = {"bucket_key", "window_start", "request_count"}
+
+    def catalog(query, params):
+        sql = str(query.compile(dialect=conn.dialect))
+        assert "pg_catalog.pg_table_is_visible" in sql and "NOT a.attisdropped" in sql
+        assert main._AUTHZ_TABLES.issubset(params["names"])
+        assert "api_rate_limit_buckets" in params["names"]
+        return [(t, col) for t in params["names"] for col in columns[t]]
+
+    conn.execute.side_effect = catalog
+    main._initialize_production_database()
+    assert main._PRODUCTION_READY and main._rate_limiter._initialized
+    assert engine.begin.call_count == conn.execute.call_count == 1
+    engine.connect.assert_not_called()
+
+    columns["diagnostic_events"].remove("payload")
+    with pytest.raises(RuntimeError, match="authorization database schema is incomplete"):
+        main._initialize_production_database()
+    assert not main._PRODUCTION_READY
+    columns["diagnostic_events"].add("payload")
+    columns["api_rate_limit_buckets"].remove("request_count")
+    with pytest.raises(RuntimeError, match="rate limiter schema is incomplete"):
+        main._initialize_production_database()
+    assert not main._PRODUCTION_READY
+
+
+def test_missing_rate_limit_table_keeps_creation_path():
+    from unittest.mock import MagicMock
+    from security_hardening import DatabaseRateLimiter
+
+    engine = MagicMock()
+    limiter = DatabaseRateLimiter(engine)
+    limiter.initialize(observed={})
+    assert limiter._initialized
+    engine.begin.return_value.__enter__.return_value.execute.assert_called_once()
