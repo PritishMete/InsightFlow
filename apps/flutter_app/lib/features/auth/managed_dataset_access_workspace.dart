@@ -812,6 +812,37 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
 
   @override void initState() { super.initState(); _load(); }
 
+  bool _directoryReady = false;
+  bool _directoryFailed = false;
+
+  Future<void> _loadDirectory(int generation) async {
+    final scope = RefreshNavigation.scope;
+    final workspace = insightFlowWorkspaceId;
+    bool current() => mounted && generation == _loadGeneration &&
+        scope == RefreshNavigation.scope && workspace == insightFlowWorkspaceId;
+    try {
+      final result = await _get('/v1/authz/management');
+      if (!current()) return;
+      final people = ((result as Map)['members'] as List? ?? const [])
+          .whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList();
+      setState(() { members = people; _directoryReady = true; });
+    } catch (e) {
+      if (!current()) return;
+      setState(() {
+        members = [];
+        _directoryReady = false;
+        _directoryFailed = true;
+        if (e is _ManagedDatasetRequestException && (e.statusCode == 401 || e.statusCode == 403)) {
+          ++_selectionGeneration;
+          ++_loadGeneration;
+          _hasLoadedCoreSnapshot = false;
+          datasets = []; selected = null; profile = null; rows = [];
+          error = _errorMessage(e);
+        }
+      });
+    }
+  }
+
   Future<void> _load() async {
     if (!mounted) return;
     final generation = ++_loadGeneration;
@@ -822,9 +853,8 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       refreshError = null;
     });
     try {
-      // Dataset visibility and the role/member snapshot are the core view.
-      // Catalog and copy-request lists are loaded independently below so a
-      // transient failure in either optional panel cannot blank this screen.
+      // The catalogue authorizes each dataset. Member-only views still need
+      // the current permission snapshot before showing any actions.
       final scope = RefreshNavigation.scope;
       final workspace = insightFlowWorkspaceId;
       final savedId = !hadCoreSnapshot ? RefreshNavigation.read('dataset_selection') : null;
@@ -842,8 +872,8 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       }
 
       final catalogue = _loadAllAuthorizedDatasets();
-      final management = widget.readOnly || widget.memberView
-          ? _get('/v1/authz/me') : _get('/v1/authz/management');
+      final management = widget.memberView || widget.readOnly
+          ? _get('/v1/authz/me') : Future<dynamic>.value(const <String, dynamic>{});
       // Both panels reopen an explicitly selected dataset. Only the upload
       // panel chooses a default when there is no saved selection.
       if (savedId != null) startPreview(savedId);
@@ -910,6 +940,8 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
           }
         }
         _memberPermissions = (mg['permissions'] as List? ?? const []).whereType<String>().toSet();
+        _directoryReady = false;
+        _directoryFailed = false;
         members = (mg['members'] as List? ?? const [])
             .whereType<Map>()
             .map((item) => Map<String, dynamic>.from(item))
@@ -936,13 +968,16 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       }
 
       if (!widget.readOnly) {
+        if (!widget.memberView) unawaited(_loadDirectory(generation));
         // Leave room for a foreground profile or row read on a small backend.
         if (_can('dataset.copy.request')) await _loadCatalog(generation);
         if (!mounted || generation != _loadGeneration) return;
         if (_can('dataset.copy_requests.review')) await _loadCopyRequests(generation);
         if (!mounted || generation != _loadGeneration) return;
       }
+      if (!mounted || generation != _loadGeneration || scope != RefreshNavigation.scope) return;
       if (_requiresManagerUploadGrant) await _loadManagerUploadGrants(generation);
+      if (!mounted || generation != _loadGeneration || scope != RefreshNavigation.scope) return;
       if (_can('dataset.proposal.submit') || _can('dataset.proposal.review')) {
         await _loadProposals(generation);
       }
@@ -1528,12 +1563,87 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     }
   }
 
+  Future<void> _originalDownloads() async {
+    final item = selected;
+    final id = item?['dataset_id']?.toString() ?? '';
+    final version = item?['current_version']?.toString() ?? '';
+    if (item == null || id.isEmpty || version.isEmpty || !canViewOriginal ||
+        widget.memberView || widget.readOnly || _pendingAccessOperations.isNotEmpty) return;
+    final scope = RefreshNavigation.scope;
+    final workspace = insightFlowWorkspaceId;
+    final selection = _selectionGeneration;
+    bool current() => mounted && selection == _selectionGeneration &&
+        selected?['dataset_id'] == id && selected?['current_version'] == version &&
+        scope == RefreshNavigation.scope && workspace == insightFlowWorkspaceId && canViewOriginal;
+    final path = '/v1/managed-datasets/' + Uri.encodeComponent(id) + '/copy-controls';
+    final operation = 'original-export:$id';
+    setState(() { _pendingAccessOperations.add(operation); });
+    try {
+      final response = await _post(path, {'workspace_id': workspace, 'version': version, 'kind': 'download_list'});
+      if (!current() || !mounted) return;
+      final review = (response as Map)['review'] == true;
+      final choices = (response['choices'] as List).whereType<Map>().toList();
+      if (choices.isEmpty) { _snack('No active Managers in this branch.'); return; }
+      final result = await showDialog<Map<String, dynamic>>(context: context, builder: (dialog) {
+        Widget decision(Map row, String label, String action) => OutlinedButton(
+          onPressed: () => Navigator.pop(dialog, <String, dynamic>{'row': row, 'action': action}),
+          child: Text(label),
+        );
+        return AlertDialog(
+          title: Text(review ? 'Manager download approvals' : 'Download original CSV'),
+          content: SizedBox(width: 440, child: SingleChildScrollView(child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              Text(_name(item), style: const TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              const Text('Branch Head approval applies to this version only. It ends when revoked or when the file is replaced.'),
+              for (final row in choices) ...[
+                const Divider(height: 24),
+                Text((review ? row['member'].toString() + ' · ' : '') +
+                    (row['status'] == 'approved' ? 'Approved' : row['status'] == 'pending' ? 'Awaiting approval' : 'No active request')),
+                const SizedBox(height: 8),
+                Wrap(spacing: 8, runSpacing: 6, children: [
+                  if (review && row['status'] == 'pending') ...[
+                    decision(row, 'Approve', 'download_approve'),
+                    decision(row, 'Deny', 'download_deny'),
+                  ],
+                  if (review && row['status'] == 'approved') decision(row, 'Revoke', 'download_revoke'),
+                  if (!review && row['status'] == 'blocked') decision(row, 'Request approval', 'download_request'),
+                  if (!review && row['status'] == 'approved') decision(row, 'Download CSV', 'save'),
+                ]),
+              ],
+            ],
+          ))),
+          actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Close'))],
+        );
+      });
+      if (result == null || !current() || !mounted) return;
+      final action = result['action'] as String;
+      if (action == 'save') { await _download(); return; }
+      final row = result['row'] as Map;
+      const messages = {'download_request': 'Request sent to the Branch Head.',
+        'download_approve': 'Original download approved.', 'download_deny': 'Request denied.',
+        'download_revoke': 'Original download revoked.'};
+      final changed = await _post(path, {'workspace_id': workspace, 'version': version,
+        'kind': action, 'recipient': row['recipient']});
+      if (changed is! Map || changed['success'] != true) throw StateError('Download change was not confirmed.');
+      if (current()) _snack(messages[action]!);
+    } catch (e) {
+      if (current()) _snack(e);
+    } finally {
+      _pendingAccessOperations.remove(operation);
+      if (mounted) setState(() {});
+    }
+  }
+
   // Backend authorization remains the source of truth; download surfaces its safe HTTP detail.
   Future<void> _download() async {
     final id = selected?['dataset_id']?.toString();
-    if (id == null) return;
+    if (id == null || !canViewOriginal) return;
+    final selection = _selectionGeneration;
+    final scope = RefreshNavigation.scope;
+    final workspace = insightFlowWorkspaceId;
     try {
-      final v = profile?['version_id']?.toString();
+      final v = profile?['version_id']?.toString() ?? selected?['current_version']?.toString();
       var path = '/v1/managed-datasets/' + id + '/download';
       if (v != null && v.isNotEmpty) path += '?version_id=' + Uri.encodeQueryComponent(v);
       final r = await http.get(Uri.parse(insightFlowBackendBaseUrl + path), headers: await _headers()).timeout(const Duration(minutes: 2));
@@ -1564,6 +1674,9 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         }
         throw StateError(detail);
       }
+      if (!mounted || selection != _selectionGeneration || !canViewOriginal ||
+          selected?['dataset_id'] != id || scope != RefreshNavigation.scope ||
+          workspace != insightFlowWorkspaceId) return;
       var filename = _name(selected!);
       if (!filename.toLowerCase().endsWith('.csv')) filename += '.csv';
       await FilePicker.platform.saveFile(dialogTitle: 'Save managed dataset', fileName: filename, bytes: r.bodyBytes);
@@ -3142,7 +3255,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
             stat('Managed datasets', datasets.length.toString(), Icons.dataset_outlined, _figmaCyan),
             stat('Catalog resources', catalogError == null ? catalog.length.toString() : '—', Icons.storage_outlined, _figmaViolet),
             stat('Access requests', requestsError == null ? requests.length.toString() : '—', Icons.pending_actions_outlined, const Color(0xFFFFB454)),
-            stat('People in scope', members.length.toString(), Icons.groups_outlined, _figmaPrimary),
+            stat('People in scope', _directoryReady ? members.length.toString() : '—', Icons.groups_outlined, _figmaPrimary),
           ]);
         }),
         const SizedBox(height: 14),
@@ -3192,8 +3305,9 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
           _action('OPEN AI ANALYTICS', Icons.auto_awesome,
             () => openInsightFlowAnalysis(context, initialView: 'AI_ANALYTICS', authorized: _analysisAllowed && !widget.readOnly),
             active: true),
-        if (canManage) _action('MANAGER UPLOAD GRANTS', Icons.admin_panel_settings_outlined, _grantManagerUpload),
-        if (canManage) _action('REVOKE MANAGER UPLOAD', Icons.remove_moderator_outlined, _revokeManagerUpload),
+        if (_directoryFailed) _action('RETRY PEOPLE', Icons.refresh, _load),
+        if (canManage && _directoryReady) _action('MANAGER UPLOAD GRANTS', Icons.admin_panel_settings_outlined, _grantManagerUpload),
+        if (canManage && _directoryReady) _action('REVOKE MANAGER UPLOAD', Icons.remove_moderator_outlined, _revokeManagerUpload),
         if (canUpload) _action('IMPORT CSV', Icons.file_upload_outlined, () => _upload(), active: true),
         _action('REFRESH', Icons.refresh, _load),
         ]),
@@ -3249,7 +3363,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       _surface(Wrap(spacing: 10, runSpacing: 9, crossAxisAlignment: WrapCrossAlignment.center, children: [
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_eye('SELECTED DATASET'), const SizedBox(height: 3), Text(_name(d), style: const TextStyle(color: _figmaText, fontSize: 17, fontWeight: FontWeight.w700))]),
         _stat('ROWS', (d['row_count'] ?? '—').toString()), _stat('COLUMNS', (d['column_count'] ?? '—').toString()), _stat('VERSION', (d['current_version'] ?? '—').toString()), _stat('STATUS', _displayStatus(d)),
-        if (_canShareCopy && _pendingAccessOperations.isEmpty)
+        if (_canShareCopy && _directoryReady && _pendingAccessOperations.isEmpty)
           _action('MANAGE COPY ACCESS', Icons.group_outlined, _manageCopyAccess),
         if (!widget.readOnly && !widget.memberView && d['copy_controls'] == true && d['status'] == 'ready')
           if (_pendingAccessOperations.isEmpty)
@@ -3260,7 +3374,14 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         if (canViewOriginal) ...[
           if (!widget.readOnly && _analysisAllowed)
             _action('OPEN AI ANALYTICS', Icons.auto_awesome, _startWorking, active: true),
-          _action('DOWNLOAD CSV', Icons.download_outlined, _download),
+          if (d['original_download'] == 'approval_required' || _requiresManagerUploadGrant) ...[
+            if (_pendingAccessOperations.isEmpty && !widget.readOnly && d['status'] == 'ready')
+              _action('ORIGINAL DOWNLOAD', Icons.lock_outline, _originalDownloads),
+          ] else ...[
+            _action('DOWNLOAD CSV', Icons.download_outlined, _download),
+            if (d['original_download'] == 'review' && !widget.readOnly && d['status'] == 'ready' && _pendingAccessOperations.isEmpty)
+              _action('DOWNLOAD APPROVALS', Icons.fact_check_outlined, _originalDownloads),
+          ],
           if (canUpload && (!_requiresManagerUploadGrant || _managerHasUploadGrantFor(d)))
             _action('NEW VERSION', Icons.upload_file_outlined, () => _upload(datasetId: d['dataset_id']?.toString())),
           if (!widget.readOnly && _requiresManagerUploadGrant && _managerHasUploadGrantFor(d))
