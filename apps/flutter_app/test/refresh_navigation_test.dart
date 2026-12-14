@@ -136,8 +136,17 @@ void main() {
     expect(source, contains('unawaited(_select(refreshedSelected, preview: preview));'));
     expect(source, contains('preview.workspace == workspace'));
     expect(source, contains('preview.scope == scope'));
-    expect(source, contains('widget.memberView || !canViewOriginal || _showAccessControls'));
-    expect(source.indexOf('startPreview(savedId)'), lessThan(source.indexOf('final values = await Future.wait([')));
+    final start = source.indexOf('void startPreview(String? id)');
+    final restore = source.indexOf('if (savedId != null) startPreview(savedId);');
+    final wait = source.indexOf('final values = await Future.wait([', restore);
+    expect(start, greaterThan(0));
+    expect(restore, greaterThan(start));
+    expect(wait, greaterThan(restore));
+    // A saved selection is restored in Manage datasets & access too.
+    final savedPreview = source.substring(start, wait);
+    expect(savedPreview, contains('widget.memberView || !canViewOriginal'));
+    expect(savedPreview, isNot(contains('_showAccessControls')));
+    expect(source, contains('savedId == null && widget.figmaWorkspaceUpload && !_showAccessControls'));
     expect(source, contains("RefreshNavigation.write('dataset_selection', null);"));
   });
 

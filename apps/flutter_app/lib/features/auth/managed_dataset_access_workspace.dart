@@ -831,7 +831,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       DatasetPreviewRead? preview;
       void startPreview(String? id) {
         if (hadCoreSnapshot || !mounted || generation != _loadGeneration ||
-            widget.memberView || !canViewOriginal || _showAccessControls ||
+            widget.memberView || !canViewOriginal ||
             scope != RefreshNavigation.scope || workspace != insightFlowWorkspaceId) return;
         preview ??= DatasetPreviewRead.start(
           id: id, scope: scope, workspace: workspace,
@@ -844,12 +844,14 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       final catalogue = _loadAllAuthorizedDatasets();
       final management = widget.readOnly || widget.memberView
           ? _get('/v1/authz/me') : _get('/v1/authz/management');
+      // Both panels reopen an explicitly selected dataset. Only the upload
+      // panel chooses a default when there is no saved selection.
       if (savedId != null) startPreview(savedId);
       final values = await Future.wait([
         catalogue.then((result) {
           // On a first visit without a saved selection the grid opens the
           // first authorized dataset. Do not wait for the member list to read it.
-          if (savedId == null && widget.figmaWorkspaceUpload && result is Map) {
+          if (savedId == null && widget.figmaWorkspaceUpload && !_showAccessControls && result is Map) {
             final items = result['datasets'];
             if (items is List && items.isNotEmpty && items.first is Map) {
               startPreview(items.first['dataset_id']?.toString());
