@@ -70,7 +70,23 @@ void main() {
 
     expect(coreLoad, contains('_loadAllAuthorizedDatasets()'));
     expect(coreLoad, isNot(contains("_get('/v1/managed-datasets')")));
-    expect(coreLoad, contains("_get('/v1/authz/management')"));
+    // Only an authorized catalogue gates the main list. The people directory
+    // must not hold it up or enable actions before membership is checked.
+    final ready = coreLoad.indexOf('loading = false;');
+    final directory = coreLoad.indexOf('unawaited(_loadDirectory(generation))');
+    expect(ready, greaterThan(coreLoad.indexOf('datasets = ds;')));
+    expect(directory, greaterThan(ready));
+    expect(coreLoad, isNot(contains("_get('/v1/authz/management')")));
+    final people = source.substring(source.indexOf('Future<void> _loadDirectory('), loadStart);
+    expect(people, contains("_get('/v1/authz/management')"));
+    expect(people, contains('generation == _loadGeneration'));
+    expect(people, contains('scope == RefreshNavigation.scope'));
+    expect(people, contains('_directoryReady = false;'));
+    expect(source, contains('if (canManage && _directoryReady)'));
+    expect(source, contains('if (_canShareCopy && _directoryReady'));
+    expect(source, contains("d['original_download'] == 'approval_required'"));
+    expect(source, contains("decision(row, 'Request approval', 'download_request')"));
+    expect(source, contains("decision(row, 'Revoke', 'download_revoke')"));
     expect(coreLoad, isNot(contains("data-access/catalog")));
     expect(coreLoad, isNot(contains("data-access/requests")));
     expect(coreLoad, contains('_loadCatalog(generation)'));
