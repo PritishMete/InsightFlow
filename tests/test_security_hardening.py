@@ -188,3 +188,62 @@ def test_safe_get_does_not_use_origin_csrf_gate(monkeypatch):
     )
     assert called is True
     assert status == 204
+
+
+def test_request_size_limit_replays_chunks_once_then_forwards_disconnect():
+    chunks = [
+        {"type": "http.request", "body": b"ab", "more_body": True},
+        {"type": "http.request", "body": b"c", "more_body": False},
+        {"type": "http.disconnect"},
+    ]
+    messages = iter(chunks)
+
+    async def receive():
+        return next(messages)
+
+    async def downstream(scope, replay, send):
+        assert [await replay() for _ in chunks] == chunks
+
+    asyncio.run(RequestSizeLimitMiddleware(downstream, max_bytes=3)(
+        {"type": "http"}, receive, None,
+    ))
+
+
+def test_request_limit_allows_streaming_csv_before_disconnect():
+    from fastapi.responses import StreamingResponse
+
+    async def exercise():
+        sent = []
+        done = asyncio.Event()
+        incoming = iter([{"type": "http.request", "body": b"", "more_body": False}])
+
+        async def receive():
+            request = next(incoming, None)
+            if request is not None:
+                return request
+            await done.wait()
+            return {"type": "http.disconnect"}
+
+        async def send(message):
+            sent.append(message)
+            if message["type"] == "http.response.body" and not message.get("more_body"):
+                done.set()
+
+        async def downstream(scope, replay, send):
+            async def checked_receive():
+                # Fail promptly if an empty request is replayed forever.
+                event = await replay()
+                assert event["type"] == "http.disconnect"
+                return event
+
+            assert (await replay())["type"] == "http.request"
+            response = StreamingResponse(iter([b"a,b\n", b"1,2\n"]), media_type="text/csv")
+            await response(scope, checked_receive, send)
+
+        scope = {"type": "http", "method": "GET", "asgi": {"spec_version": "2.3"}}
+        await asyncio.wait_for(RequestSizeLimitMiddleware(downstream)(scope, receive, send), 5)
+        assert sent[0]["status"] == 200
+        assert done.is_set()
+        assert b"".join(msg.get("body", b"") for msg in sent) == b"a,b\n1,2\n"
+
+    asyncio.run(exercise())
