@@ -1,0 +1,71 @@
+<!doctype html>
+<html><head>
+<meta charset="utf-8">
+<base href="https://insightflow-3e8.pages.dev/">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>InsightFlow</title>
+<style>body{margin:0;background:#0d0f14;color:#fafaff;font:14px system-ui}#loading{padding:18px}</style>
+</head>
+<body>
+<div id="loading" role="status">Loading InsightFlow…</div>
+<script>
+// This entry page is only for the standalone Power BI test package.
+const indicator = document.getElementById('loading');
+const ancestors = location.ancestorOrigins;
+const embedded = ['https://insightflow-3e8.pages.dev/powerbi.html','https://insightflow-3e8.pages.dev/powerbi'].includes(location.href)
+  && window.parent !== window && window.origin === 'null'
+  && ancestors && ancestors.length >= 2
+  && ancestors[ancestors.length - 1] === 'https://ms-pbi.pbi.microsoft.com';
+if (!embedded) {
+  indicator.textContent = 'Open this page from the InsightFlow Power BI test visual.';
+}
+if (embedded) {
+  window.__isOfficeHost = false;
+  // Keep guest state inside this one document. No parent, cookie or disk access.
+  function ephemeralStore() {
+    const entries = new Map();
+    return {
+      get length(){return entries.size;},
+      getItem(key){return entries.get(String(key)) ?? null;},
+      setItem(key,value){entries.set(String(key),String(value));},
+      removeItem(key){entries.delete(String(key));},
+      key(index){return Array.from(entries.keys())[index] ?? null;},
+      clear(){entries.clear();}
+    };
+  }
+  for (const key of ["localStorage","sessionStorage"]) {
+    try {void window[key].length;}
+    catch (error) {
+      if (error.name !== "SecurityError") throw error;
+      Object.defineProperty(window,key,{value:ephemeralStore()});
+    }
+  }
+  // A sandboxed document cannot switch URLs. Store route state without navigating.
+  for (const action of ["replaceState","pushState"]) {
+    const update = history[action].bind(history);
+    history[action] = (state,title)=>update(state,title);
+  }
+
+  // The sandbox makes the parent origin opaque. Send only a fixed display event.
+  window.addEventListener("flutter-first-frame",()=>{
+    indicator.remove();
+    window.parent.postMessage('insightflow:powerbi:rendered:v1','*');
+  },{once:true});
+}
+</script>
+<script src="auth_captcha.js"></script>
+<script src="flutter.js"></script>
+<script>
+if (embedded) {
+  _flutter.buildConfig = {
+      builds:[{compileTarget:"dart2js",renderer:"canvaskit",mainJsPath:"main.dart.js"}]};
+  _flutter.loader.load({config:{
+    entrypointBaseUrl: document.baseURI,
+    assetBase: document.baseURI,
+    canvasKitBaseUrl: document.baseURI+"canvaskit/"
+  }}).catch(()=>{indicator.textContent="Unable to start the InsightFlow website."});
+}
+</script>
+</body></html>
