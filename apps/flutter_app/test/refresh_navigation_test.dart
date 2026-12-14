@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import '../lib/features/auth/dataset_preview_read.dart';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/core/navigation/refresh_navigation.dart';
@@ -79,6 +81,51 @@ void main() {
     expect(shell, contains('scope != RefreshNavigation.scope'));
   });
 
+  group('single-use dataset preview', () {
+    DatasetPreviewRead? start(Future<dynamic> Function(String) fetch,
+        {bool allowed = true, String? owner = scope, String id = 'ds_1'}) =>
+        DatasetPreviewRead.start(id: id, scope: owner, workspace: 'workspace',
+            canViewOriginal: allowed, fetch: fetch);
+    const page = {'dataset_id': 'ds_1', 'version_id': 'v2', 'offset': 0, 'rows': []};
+
+    test('starts immediately and consumes the same request after authorization', () async {
+      final data = Completer<dynamic>();
+      var calls = 0;
+      final preview = start((id) { calls++; return data.future; })!;
+      expect(calls, 1);
+      data.complete(page);
+      expect(await preview.pageFor(datasetId: 'ds_1', currentVersion: 'v2',
+          stillAuthorized: () => true), same(page));
+      expect(calls, 1);
+    });
+
+    test('never requests a member preview, missing scope or invalid ID', () {
+      Future<dynamic> unexpected(String id) => throw StateError('unexpected fetch');
+      expect(start(unexpected, allowed: false), isNull);
+      expect(start(unexpected, owner: null), isNull);
+      expect(start(unexpected, id: '../other'), isNull);
+    });
+
+    test('rejects a changed scope and discards mismatched versions or IDs', () async {
+      final preview = start((_) async => page)!;
+      expect(await preview.pageFor(datasetId: 'other', currentVersion: 'v2',
+          stillAuthorized: () => true), isNull);
+      expect(await preview.pageFor(datasetId: 'ds_1', currentVersion: 'v3',
+          stillAuthorized: () => true), isNull);
+      await expectLater(preview.pageFor(datasetId: 'ds_1', currentVersion: 'v2',
+          stillAuthorized: () => false), throwsStateError);
+    });
+
+    test('captures early denials without issuing another request', () async {
+      var calls = 0;
+      final preview = start((_) async { calls++; throw StateError('denied'); })!;
+      await Future<void>.delayed(Duration.zero);
+      await expectLater(preview.pageFor(datasetId: 'ds_1', currentVersion: 'v2',
+          stillAuthorized: () => true), throwsStateError);
+      expect(calls, 1);
+    });
+  });
+
   test('dataset details restore only from the newly authorized catalogue', () {
     final source = File('lib/features/auth/managed_dataset_access_workspace.dart').readAsStringSync();
     expect(source, contains("RefreshNavigation.read('dataset_selection')"));
@@ -86,7 +133,11 @@ void main() {
     expect(source, contains('if ((!hadCoreSnapshot || selectedVersionChanged) && refreshedSelected != null)'));
     expect(source, contains('if (!selectedStillAuthorized) {'));
     expect(source, contains('selection == _selectionGeneration'));
-    expect(source, contains('unawaited(_select(refreshedSelected));'));
+    expect(source, contains('unawaited(_select(refreshedSelected, preview: preview));'));
+    expect(source, contains('preview.workspace == workspace'));
+    expect(source, contains('preview.scope == scope'));
+    expect(source, contains('widget.memberView || !canViewOriginal || _showAccessControls'));
+    expect(source.indexOf('startPreview(savedId)'), lessThan(source.indexOf('final values = await Future.wait([')));
     expect(source, contains("RefreshNavigation.write('dataset_selection', null);"));
   });
 
