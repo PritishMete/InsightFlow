@@ -112,8 +112,18 @@ def _claims(token: str) -> dict[str, Any]:
     return require_email_verified(verify_id_token(token))
 
 
-def _authorization_context(claims: dict[str, Any], workspace_id: str) -> dict[str, Any]:
-    context = authorization_context(claims, workspace_id)
+class ReadWorkspaceDenied(PermissionDenied):
+    """Only a missing membership may trigger the existing workspace fallback."""
+
+
+def _authorization_context(claims: dict[str, Any], workspace_id: str, *, session=None) -> dict[str, Any]:
+    if session is None:
+        context = authorization_context(claims, workspace_id)
+    else:
+        # One checkout per service read, scoped to this request and closed in finally.
+        context = authorization_context(claims, workspace_id, session=session)
+        if not context.get("workspace_authorized") or str(context.get("workspace_id")) != workspace_id:
+            raise ReadWorkspaceDenied("User is not an active member of this workspace.")
     if not context.get("workspace_authorized"):
         raise PermissionDenied("User is not an active member of this workspace.")
     return context
@@ -219,11 +229,11 @@ def _audit_safely(
         )
 
 
-def _structured_summary(dataset, version_count: int) -> dict[str, Any]:
+def _structured_summary(dataset, version_count: int, *, versions=None) -> dict[str, Any]:
     current = next(
         (
             version
-            for version in getattr(dataset, "versions", [])
+            for version in (getattr(dataset, "versions", []) if versions is None else versions)
             if version.version_id == dataset.current_version_id
         ),
         None,
@@ -260,6 +270,26 @@ def _structured_summary(dataset, version_count: int) -> dict[str, Any]:
     }
 
 
+def _page_versions(db, ids):
+    """Return only current metadata plus counts for this authorized page."""
+    if not ids:
+        return {}
+    count = (
+        select(func.count(DatasetVersion.version_pk))
+        .where(DatasetVersion.dataset_id == Dataset.dataset_id)
+        .correlate(Dataset).scalar_subquery()
+    )
+    stmt = (
+        select(Dataset.dataset_id, DatasetVersion, count)
+        .select_from(Dataset)
+        .outerjoin(DatasetVersion, (DatasetVersion.dataset_id == Dataset.dataset_id)
+                   & (DatasetVersion.version_id == Dataset.current_version_id))
+        .where(Dataset.dataset_id.in_(ids))
+    )
+    return {key: (total, [version] if version is not None else [])
+            for key, version, total in db.execute(stmt)}
+
+
 def list_authorized_datasets(
     *,
     workspace_id: str,
@@ -274,17 +304,17 @@ def list_authorized_datasets(
     must never be triggered by a Branch Head merely viewing their own branch.
     """
     claims = _claims(token)
-    context = _authorization_context(claims, workspace_id)
-    organization_id = str(context["organization_id"])
-    roles = set(context.get("role_ids", []))
-    privileged = bool(roles.intersection({"organization_owner", "branch_head", "manager", "external_viewer"}))
-    action = "dataset.view_original" if privileged else "dataset.create_working_copy"
-    page_limit = max(1, min(int(limit), 100))
-    page_offset = max(0, int(offset))
     from core.db import SessionLocal
 
     repo = DatasetRepository(SessionLocal())
     try:
+        context = _authorization_context(claims, workspace_id, session=repo.db)
+        organization_id = str(context["organization_id"])
+        roles = set(context.get("role_ids", []))
+        privileged = bool(roles.intersection({"organization_owner", "branch_head", "manager", "external_viewer"}))
+        action = "dataset.view_original" if privileged else "dataset.create_working_copy"
+        page_limit = max(1, min(int(limit), 100))
+        page_offset = max(0, int(offset))
         # Branch-scoped roles should not scan every dataset in the organization.
         # Resolve their active operational assignments once and push the branch
         # filter into the catalogue query; per-resource authorization remains
@@ -374,12 +404,12 @@ def list_authorized_datasets(
 
         total = len(authorized)
         page = authorized[page_offset : page_offset + page_limit]
+        page_versions = _page_versions(repo.db, [d.dataset_id for d, _ in page]) if privileged else {}
         items: list[dict[str, Any]] = []
         for dataset, scope in page:
             if privileged:
-                item = _structured_summary(
-                    dataset, len(repo.list_versions(dataset.dataset_id))
-                )
+                count, versions = page_versions.get(dataset.dataset_id, (0, []))
+                item = _structured_summary(dataset, count, versions=versions)
                 item["location_id"] = (
                     str(scope.get("location_id"))
                     if scope.get("location_id") is not None
@@ -543,11 +573,11 @@ def get_managed_dataset_rows(
     offset: int,
 ) -> dict[str, Any]:
     claims = _claims(token)
-    context = _authorization_context(claims, workspace_id)
     from core.db import SessionLocal
 
     repo = DatasetRepository(SessionLocal())
     try:
+        context = _authorization_context(claims, workspace_id, session=repo.db)
         _authorize_dataset(
             claims, workspace_id, dataset_id, "dataset.view_original",
             read_context=context, read_session=repo.db,

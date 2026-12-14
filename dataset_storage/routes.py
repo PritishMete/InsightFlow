@@ -219,6 +219,22 @@ def complete_oracle_dataset_upload(
         raise _map_error(exc)
 
 
+def _managed_read(operation, workspace_id, authorization, **params):
+    """The service verifies the selector and ACL in its own request session."""
+    from .service import ReadWorkspaceDenied
+
+    token = _token(authorization)
+    selector = (workspace_id or "").strip()
+    if selector:
+        try:
+            return operation(workspace_id=selector, token=token, **params)
+        except ReadWorkspaceDenied:
+            # Recover only a stale membership selector. Never retry an ACL denial.
+            pass
+    resolved = _workspace(None, authorization)
+    return operation(workspace_id=resolved, token=token, **params)
+
+
 @router.get("")
 def managed_dataset_list(
     authorization: str = Header(default=None),
@@ -228,11 +244,9 @@ def managed_dataset_list(
 ):
     """Return one bounded page plus an authorized-only total for the catalogue."""
     try:
-        return list_authorized_datasets(
-            workspace_id=_workspace(workspace_id, authorization),
-            token=_token(authorization),
-            limit=limit,
-            offset=offset,
+        return _managed_read(
+            list_authorized_datasets, workspace_id, authorization,
+            limit=limit, offset=offset,
         )
     except Exception as exc:
         raise _map_error(exc)
@@ -503,8 +517,8 @@ def managed_dataset_rows(
     workspace_id: str | None = Header(default=None, alias="X-InsightFlow-Workspace-ID"),
 ):
     try:
-        return get_managed_dataset_rows(
-            workspace_id=_workspace(workspace_id, authorization), token=_token(authorization),
+        return _managed_read(
+            get_managed_dataset_rows, workspace_id, authorization,
             dataset_id=dataset_id, version_id=version_id, limit=limit, offset=offset,
         )
     except Exception as exc:
