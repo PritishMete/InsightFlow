@@ -1498,7 +1498,7 @@ def cleanup_account(claims: dict[str, Any], uid: str) -> dict[str, Any]:
     return {"revoked_workspaces": affected}
 
 
-def authorization_context(claims: dict[str, Any], workspace_id: str | None = None) -> dict[str, Any]:
+def authorization_context(claims: dict[str, Any], workspace_id: str | None = None, *, session=None) -> dict[str, Any]:
     """Resolve the identity and preserve non-active membership states.
 
     A supplied workspace is only a selector. It can never create or override
@@ -1507,7 +1507,7 @@ def authorization_context(claims: dict[str, Any], workspace_id: str | None = Non
     organization registration.
     """
     provider, subject = _identity(claims)
-    with SessionLocal() as db:
+    with (nullcontext(session) if session is not None else SessionLocal()) as db:
         rows = db.execute(text("""SELECT p.principal_id, o.organization_id, o.name,
                     w.workspace_id, m.employee_id, m.status AS membership_status,
                     b.status AS identity_status, o.status AS organization_status,
@@ -1713,6 +1713,14 @@ def authorize(claims: dict[str, Any], workspace_id: str, action: str, resource_i
     # Dataset operations have stricter resource/branch policy than workspace
     # permission bits; use the same decision point as managed-dataset APIs.
     if action.startswith("dataset.") and resource_id:
+        if action == "dataset.view_original":
+            # Keep the middleware decision independent of the endpoint. Membership
+            # and resource checks within this decision share one checkout.
+            with SessionLocal() as db:
+                context = authorization_context(claims, workspace_id, session=db)
+                return _authorize_dataset_in_context(
+                    claims, workspace_id, resource_id, action, context, session=db
+                )
         return authorize_dataset(claims, workspace_id, resource_id, action)
     context = authorization_context(claims, workspace_id)
     if not context["workspace_authorized"] or action not in context["permissions"]:
