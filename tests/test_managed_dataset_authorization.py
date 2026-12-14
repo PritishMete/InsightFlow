@@ -258,7 +258,7 @@ def test_owner_rows_preview_returns_first_100_of_100000_after_authorization(monk
 
     monkeypatch.setattr(dataset_service, "DatasetRepository", Repo)
     monkeypatch.setattr(dataset_service, "_claims", lambda token: {"uid": "owner", "sub": "owner", "provider": "supabase"})
-    monkeypatch.setattr(dataset_service, "_authorization_context", lambda claims, workspace_id: _context())
+    monkeypatch.setattr(dataset_service, "_authorization_context", lambda claims, workspace_id, *, session: _context())
     monkeypatch.setattr(
         dataset_service,
         "_authorize_dataset",
@@ -937,3 +937,41 @@ def test_copy_request_approval_uses_one_transaction_and_writes_audit_events():
     assert "None, None, db=db" in approval_fn
     assert "'dataset.copy_request.submit'" in request_fn
     assert "'dataset.copy_request.decision'" in approval_fn
+
+def test_managed_read_only_retries_a_stale_workspace(monkeypatch):
+    import pytest
+    from dataset_storage import routes, service
+
+    calls = []
+
+    def read(*, workspace_id, token):
+        calls.append(workspace_id)
+        if workspace_id == "expired":
+            raise service.ReadWorkspaceDenied("expired")
+        if workspace_id == "denied":
+            raise service.AuthzError("outside branch")
+        return workspace_id
+
+    monkeypatch.setattr(routes, "_workspace", lambda value, authorization: "active")
+    assert routes._managed_read(read, "active", "Bearer fixture") == "active"
+    assert routes._managed_read(read, "expired", "Bearer fixture") == "active"
+    with pytest.raises(service.AuthzError):
+        routes._managed_read(read, "denied", "Bearer fixture")
+    assert calls == ["active", "expired", "active", "denied"]
+
+
+def test_service_read_context_is_local_to_its_session(monkeypatch):
+    import pytest
+    from dataset_storage import service
+    sessions = []
+
+    def membership(claims, workspace_id, *, session):
+        sessions.append(session)
+        return _context()
+
+    monkeypatch.setattr(service, "authorization_context", membership)
+    a, b = object(), object()
+    assert service._authorization_context({}, "workspace-owner", session=a)["workspace_authorized"]
+    with pytest.raises(service.ReadWorkspaceDenied):
+        service._authorization_context({}, "wrong", session=b)
+    assert sessions == [a, b]
