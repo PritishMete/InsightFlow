@@ -377,17 +377,20 @@ _REQUIRED_AUTHZ_COLUMNS = {
 }
 
 
-def _verify_required_schema() -> None:
-    """Read-only verification of migration-managed authorization schema."""
-    required_tables = {
-        "principals", "identity_bindings", "organizations", "organization_members",
-        "organizational_assignments", "audit_events", *(_REQUIRED_AUTHZ_COLUMNS.keys()),
-    }
-    if engine.dialect.name == "postgresql":
+_AUTHZ_TABLES = frozenset({
+    "principals", "identity_bindings", "organizations", "organization_members",
+    "organizational_assignments", "audit_events", *_REQUIRED_AUTHZ_COLUMNS,
+})
+
+
+def _verify_required_schema(*, observed=None) -> None:
+    """Check the current startup snapshot or perform a standalone read."""
+    required_tables = _AUTHZ_TABLES
+    if observed is None and engine.dialect.name == "postgresql":
         # Supabase + Lambda NullPool: do not reconnect for each table.
         with engine.connect() as conn:
             observed = table_columns(conn, required_tables)
-    else:
+    elif observed is None:
         inspector = sqlalchemy_inspect(engine)
         observed = {
             name: ({col["name"] for col in inspector.get_columns(name)}
@@ -413,10 +416,18 @@ def _initialize_production_database() -> None:
     if provider == "supabase" and not os.environ.get("DATABASE_URL", "").strip():
         raise RuntimeError("[authz] DATABASE_URL is missing; refusing to initialize Supabase authorization storage.")
     logger.info("[startup] Beginning application model/table initialization.")
-    init_db()
-    _rate_limiter.initialize()
-    if provider == "supabase":
-        _verify_required_schema()
+    if (provider == "supabase" and os.getenv("AWS_LAMBDA_FUNCTION_NAME")
+            and engine.dialect.name == "postgresql"):
+        # One checkout per cold start. Do not retain this snapshot across
+        # requests or use it for workspace access decisions.
+        observed = init_db(extra_tables=_AUTHZ_TABLES | {"api_rate_limit_buckets"})
+        _verify_required_schema(observed=observed)
+        _rate_limiter.initialize(observed=observed)
+    else:
+        init_db()
+        _rate_limiter.initialize()
+        if provider == "supabase":
+            _verify_required_schema()
     logger.info("[startup] Application model/table initialization finished in %.2fs.", time.monotonic() - startup_started)
     _PRODUCTION_READY = True
     logger.info("[startup] Production database initialization completed in %.2fs.", time.monotonic() - startup_started)

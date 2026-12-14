@@ -164,7 +164,15 @@ class DatabaseRateLimiter:
         self.engine = engine
         self._initialized = False
 
-    def initialize(self) -> None:
+    def initialize(self, *, observed=None) -> None:
+        # Reuse only the current startup transaction's committed metadata.
+        # Missing tables still go through the original creation path.
+        if observed is not None and "api_rate_limit_buckets" in observed:
+            required = {"bucket_key", "window_start", "request_count"}
+            if not required.issubset(observed["api_rate_limit_buckets"]):
+                raise RuntimeError("The rate limiter schema is incomplete.")
+            self._initialized = True
+            return
         with self.engine.begin() as connection:
             connection.execute(text("""
                 CREATE TABLE IF NOT EXISTS api_rate_limit_buckets (
