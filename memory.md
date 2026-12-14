@@ -2,6 +2,8 @@
 
 ## Current verified state
 
+- Power BI Desktop has a dedicated HTTPS entry candidate. Live login verification is pending.
+
 - Last source audit: 2026-11-25.
 - Latest implementation audit branch: `codex/fix-auth-regressions`, merged by PR #96.
 - Latest main audited: `c1798aa5` (`Merge PR #96`).
@@ -135,3 +137,7 @@ Schema-intelligence reads use the managed original-dataset policy for the reques
 ### 2026-12-12 - Optional Oracle notification email opt-out
 
 Added a signed, account-scoped unsubscribe confirmation and a private opt-out table. Existing-account invitation notifications honor opt-outs and include the link. Production requires the reviewed migration, Lambda unsubscribe settings, and a live smoke test.
+
+### 2026-12-14 - Power BI Desktop HTTPS entry
+
+Serve the Flutter app at /powerbi for the Desktop report so the CAPTCHA widget can load on HTTPS. Require the expected Desktop ancestor and an opaque sandbox. Session state stays in memory. The startup message contains no report data or credentials. Email links still open outside the visual. The previous Pages release was f9760c4d2d90a8cc51c5cda50ba3589e154f1ace.
