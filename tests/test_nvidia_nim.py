@@ -102,7 +102,6 @@ def test_nim_or_and_token_metadata(monkeypatch, caplog):
     import command_agent
     monkeypatch.setenv("NVIDIA_API_KEY", "synthetic-test")
     monkeypatch.setattr(command_agent, "strict_enabled", lambda: True)
-    caplog.set_level("INFO", logger="common.nvidia_nim")
 
     async def send(self, request, **kwargs):
         plan = {"intent": "filter", "logic": "OR", "filters": [

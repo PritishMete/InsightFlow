@@ -6,6 +6,8 @@ import time
 import httpx
 
 logger = logging.getLogger(__name__)
+# Lambda defaults to WARNING. Enable only this transport's aggregate metrics.
+logger.setLevel(logging.INFO)
 BASE_URL = "https://integrate.api.nvidia.com/v1"
 DEFAULT_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b"
 
