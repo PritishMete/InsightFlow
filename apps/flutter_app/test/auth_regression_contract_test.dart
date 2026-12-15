@@ -95,15 +95,17 @@ void main() {
     expect(access, contains('Workspace authorization context could not be restored.'));
   });
 
-  test('CAPTCHA uses native recovery without a fallback and preloads only when enabled', () {
+  test('CAPTCHA preloads only hCaptcha and keeps the external challenge interactive', () {
     final browser = File('web/auth_captcha.js').readAsStringSync();
     final bridge = File('lib/core/auth/auth_captcha_bridge_web.dart').readAsStringSync();
     final captcha = File('lib/core/auth/auth_captcha.dart').readAsStringSync();
     final signIn = File('lib/features/auth/sign_in_screen.dart').readAsStringSync();
-    expect(browser, contains('retry: fallbackEnabled ? "never" : "auto"'));
-    expect(browser, contains('"refresh-expired": "auto"'));
-    expect(browser, contains('"refresh-timeout": "auto"'));
-    expect(browser, isNot(contains('25000')));
+    expect(browser, contains('https://js.hcaptcha.com/1/api.js?render=explicit'));
+    expect(browser, isNot(contains('challenges.cloudflare.com')));
+    expect(browser, contains('dialog.show()'));
+    expect(browser, isNot(contains('dialog.showModal()')));
+    expect(captcha, contains('INSIGHTFLOW_HCAPTCHA_SITE_KEY'));
+    expect(bridge, contains("component: 'hcaptcha'"));
     expect(bridge, contains('captcha_provider_event'));
     expect(bridge, contains('captcha_challenge_failed'));
     expect(bridge, contains('_safeCode(code.toDart)'));
