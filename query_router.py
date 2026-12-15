@@ -167,9 +167,12 @@ async def _try_learning_plan(
     learning_debug = learning_debug if learning_debug is not None else _empty_learning_debug()
     learning_debug["learner_attempted"] = True
     try:
-        abstraction = abstraction or build_safe_query_abstraction(user_text, df, available_sheets)
         bridge = get_learning_bridge()
-        learning_debug["learner_available"] = bool(getattr(bridge, "enabled", False)) and not bool(getattr(bridge, "_circuit_open", lambda: False)())
+        learning_debug["learner_available"] = bool(getattr(bridge, "enabled", True)) and not bool(getattr(bridge, "_circuit_open", lambda: False)())
+        if not learning_debug["learner_available"]:
+            learning_debug["learner_rejection_reason"] = "unavailable"
+            return None
+        abstraction = abstraction or build_safe_query_abstraction(user_text, df, available_sheets)
         learning_plan = await bridge.plan(abstraction)
         if learning_plan is None:
             learning_debug["learner_plan_returned"] = False
@@ -340,6 +343,13 @@ column, case-insensitive):
     }
   ]
 }
+
+For comparison with a column's overall average, use above_average or below_average on that
+column and omit value. Never put an aggregate alias or expression in a filter value.
+For top N entities WITHIN each group, group_by MUST include BOTH the partition columns
+and the entity being ranked. window.partition_by contains only the partition columns;
+window.order_by uses the aggregate metric alias; keep_top_n_per_partition is N.
+Return concise messages. Metric aliases should be short neutral names, e.g. total, mean.
 
 Use "derived_columns" whenever the user wants to CLASSIFY rows based on a per-group count/sum/etc
 before aggregating — e.g. "compare revenue between new and returning customers" needs a derived
@@ -843,7 +853,7 @@ async def _run_router_agent(user_text: str, available_columns: list, df: pd.Data
 # ── SQL execution ──────────────────────────────────────────────────────────────
 
 def _execute_sql(sql: str, df: pd.DataFrame, table_name: str = TABLE_NAME) -> dict:
-    con = duckdb.connect(database=":memory:")
+    con = duckdb.connect(database=":memory:", config={"threads": 2})
     try:
         con.register(table_name, df)
         result_df = con.execute(sql).df()
@@ -977,8 +987,10 @@ async def handle_smart_query(
     available_columns = list(df.columns)
     available_sheets = available_sheets or []
     learning_debug = _empty_learning_debug()
-    abstraction = build_safe_query_abstraction(user_text, df, available_sheets)
-    if _is_learning_candidate(abstraction.intent):
+    bridge = get_learning_bridge()
+    learning_available = bool(getattr(bridge, "enabled", True)) and not bool(getattr(bridge, "_circuit_open", lambda: False)())
+    abstraction = build_safe_query_abstraction(user_text, df, available_sheets) if learning_available else None
+    if abstraction is not None and _is_learning_candidate(abstraction.intent):
         learned_response = await _try_learning_plan(
             user_text,
             df,
@@ -1141,6 +1153,9 @@ async def handle_smart_query(
             if learned_response is not None:
                 return learned_response
         try:
+            learning_debug["nim_called"] = True
+            NIM_CALL_COUNT += 1
+            learning_debug["nim_call_count"] = NIM_CALL_COUNT
             decision = await _run_router_agent(user_text, available_columns, df)
         except Exception as e:
             logger.exception("[query_router] Exception during routing")

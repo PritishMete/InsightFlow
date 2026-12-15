@@ -774,6 +774,12 @@ def load_managed_dataset_dataframe(
         version = repo.get_version(dataset_id, version_id)
         if version is None or version.status != "ready":
             raise FileNotFoundError("Dataset version not found.")
+        from .frame_cache import frames
+        # Authorization and ready-version checks above run on every request.
+        key = (organization_id, workspace_id, dataset_id, str(version.version_pk))
+        cached = frames.get(key)
+        if cached is not None:
+            return cached
         columns = repo.get_columns_for_version(version.version_pk)
         names = [column.column_name for column in columns]
         physical = repo.iter_physical_rows(
@@ -784,7 +790,9 @@ def load_managed_dataset_dataframe(
             [item["row_data"].get(name) for name in names]
             for item in physical
         ]
-        return pd.DataFrame.from_records(rows, columns=names)
+        frame = pd.DataFrame.from_records(rows, columns=names)
+        frames.put(key, frame)
+        return frame
     finally:
         repo.db.close()
 

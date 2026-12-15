@@ -242,9 +242,12 @@ async def _record_learning_event(
     result: dict[str, Any],
 ) -> None:
     try:
+        bridge = get_learning_bridge()
+        if not getattr(bridge, "enabled", True) or getattr(bridge, "_circuit_open", lambda: False)():
+            return
         abstraction = build_safe_query_abstraction(text, df, sheets)
         event = build_learning_event(user_text=text, result=result if isinstance(result, dict) else {}, abstraction=abstraction)
-        response = await get_learning_bridge().ingest(event)
+        response = await bridge.ingest(event)
         accepted = bool(isinstance(response, dict) and response.get("stored"))
         logger.info(
             "[/smart_query] learning_event_result event_id=%s experience_sent=%s experience_accepted=%s",

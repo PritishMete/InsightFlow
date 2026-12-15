@@ -156,4 +156,19 @@ override AND-before-OR precedence. Values are bound in DuckDB against authorized
 Unresolved WHERE disjunctions request clarification. Managed chat skips Excel export.
 A working-copy decision is reusable only within the same request for a matching
 workspace, copy and analysis action. The server pins the source version. Lambda
-releases pooled connections before freeze. Managed timing logs contain durations only.
+releases pooled connections before freeze in this release. Managed timing logs contain durations only.
+
+### Managed query latency follow-up
+
+The follow-up uses a 64 MiB, 120-second process cache of immutable version frames,
+keyed by organization/workspace/dataset/version. Every lookup follows current
+authorization and READY version checks; callers receive independent frames.
+Warm Lambda connections now use checkout pre-ping and 60-second recycling;
+uncaught invocation failures dispose idle connections. This supersedes the previous
+per-invocation disposal to avoid repeated TLS setup, without caching permissions.
+DuckDB analysis uses two threads. Disabled learning skips unnecessary profiling.
+The NVIDIA planner instructions specify overall-average filters and entity-plus-
+partition grouping for within-group ranking; actual router calls are counted.
+Live pre-change complex tests found an average-reference SQL error (15.387s),
+incorrect partition ranking (12.082s), and multi-metric output (16.688s).
+The five-second goal requires post-deployment measurements; no guarantee is claimed.
