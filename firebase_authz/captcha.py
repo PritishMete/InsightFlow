@@ -1,4 +1,4 @@
-"""Verify a fresh Turnstile token before the application's Google OAuth UI.
+"""Verify a fresh hCaptcha or Turnstile token before the application's Google OAuth UI.
 
 Password and signup CAPTCHA tokens are verified by Supabase Auth, not this
 endpoint. A Google verification response is not a login session or permission.
@@ -15,7 +15,7 @@ from fastapi import APIRouter, HTTPException, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 class _CaptchaRoute(APIRoute):
     """Never reflect invalid request bodies or CAPTCHA tokens in 422 errors."""
@@ -40,11 +40,27 @@ router = APIRouter(route_class=_CaptchaRoute)
 _PROVIDER_HOST = "challenges.cloudflare.com"
 _PROVIDER_PATH = "/turnstile/v0/siteverify"
 _ACTION = "google_sign_in"
+_HCAPTCHA_PREFIX = "hcaptcha:"
+_HCAPTCHA_LIMIT = 16384
+_TURNSTILE_LIMIT = 2048
 
 
 class CaptchaRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    token: SecretStr = Field(min_length=1, max_length=2048, repr=False)
+    token: SecretStr = Field(
+        min_length=1, max_length=_HCAPTCHA_LIMIT + len(_HCAPTCHA_PREFIX), repr=False
+    )
+
+    @field_validator("token")
+    @classmethod
+    def check_proof(cls, value: SecretStr) -> SecretStr:
+        raw = value.get_secret_value()
+        tagged = raw.startswith(_HCAPTCHA_PREFIX)
+        proof = raw.removeprefix(_HCAPTCHA_PREFIX)
+        limit = _HCAPTCHA_LIMIT if tagged else _TURNSTILE_LIMIT
+        if not proof.strip() or len(proof) > limit or proof != proof.strip():
+            raise ValueError("Invalid CAPTCHA response.")
+        return value
 
 
 def _siteverify(secret: str, token: str, *, hcaptcha_sitekey: str = "") -> dict:
@@ -80,9 +96,9 @@ def verify_google_captcha(req: CaptchaRequest) -> Response:
         if host.strip()
     }
     token = req.token.get_secret_value().strip()
-    alternate = token.startswith("hcaptcha:")
+    alternate = token.startswith(_HCAPTCHA_PREFIX)
     if alternate:
-        token = token.removeprefix("hcaptcha:")
+        token = token.removeprefix(_HCAPTCHA_PREFIX)
         secret = os.getenv("INSIGHTFLOW_HCAPTCHA_SECRET_KEY", "").strip()
         sitekey = os.getenv("INSIGHTFLOW_HCAPTCHA_SITE_KEY", "").strip()
         if not sitekey or sitekey.startswith(("10000000-", "20000000-", "30000000-")) or secret == "0" * 42:
