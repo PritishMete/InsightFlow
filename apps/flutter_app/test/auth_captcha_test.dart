@@ -69,6 +69,47 @@ void main() {
     }
   });
 
+  test('hCaptcha responses can exceed the legacy size without truncation', () async {
+    final endpoint = Uri.parse('https://backend.example/v1/authz/captcha/google');
+    for (final size in [2049, 16384]) {
+      final proof = 'x' * size;
+      for (final google in [false, true]) {
+        final value = google ? 'hcaptcha:$proof' : proof;
+        expect(await resolveAuthCaptchaToken(
+          enabled: true, siteKey: 'test',
+          action: google ? 'google_sign_in' : 'password_sign_in',
+          challenge: (_, _) async => value,
+        ), value);
+        if (google) {
+          final client = MockClient((request) async {
+            expect(jsonDecode(request.body), {'token': value});
+            return http.Response('', 204);
+          });
+          await verifyGoogleCaptchaToken(client: client, endpoint: endpoint, token: value);
+        }
+      }
+    }
+  });
+
+  test('reject oversized or empty proofs before contacting the verifier', () async {
+    final oversized = 'x' * 16385;
+    await expectLater(resolveAuthCaptchaToken(
+      enabled: true, siteKey: 'test', action: 'password_sign_in',
+      challenge: (_, _) async => oversized,
+    ), throwsStateError);
+    var requests = 0;
+    final client = MockClient((_) async {
+      requests++;
+      return http.Response('', 204);
+    });
+    for (final value in ['hcaptcha:$oversized', 'hcaptcha:  ', 'x' * 2049]) {
+      await expectLater(verifyGoogleCaptchaToken(
+        client: client, endpoint: Uri.parse('https://backend.example/verify'), token: value,
+      ), throwsStateError);
+    }
+    expect(requests, 0);
+  });
+
   test('Google requires the backend verification response before continuing', () async {
     final endpoint = Uri.parse('https://backend.example/v1/authz/captcha/google');
     final accepted = MockClient((request) async {
