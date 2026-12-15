@@ -55,3 +55,44 @@ def test_missing_key_never_falls_back_to_google(monkeypatch):
     monkeypatch.setenv("GOOGLE_API_KEY", "unused")
     with pytest.raises(RuntimeError, match="NVIDIA_API_KEY"):
         asyncio.run(complete("Synthetic input"))
+
+
+@pytest.mark.parametrize("endpoint", ["filter", "command"])
+def test_local_planner_authorization(monkeypatch, endpoint):
+    from firebase_authz import middleware, supabase_provider
+
+    calls = []
+    monkeypatch.setenv("INSIGHTFLOW_AUTH_REQUIRED", "true")
+    monkeypatch.setenv("AUTHN_PROVIDER_MODE", "supabase")
+    monkeypatch.setenv("AUTHZ_PERSISTENCE_PROVIDER", "supabase")
+    monkeypatch.setattr(middleware, "verify_supabase_access_token",
+                        lambda *a, **kw: {"uid": "test", "email_verified": True})
+
+    def authorize(claims, workspace, action, resource):
+        calls.append((workspace, action, resource))
+        return {}
+
+    async def fake_plan(*args):
+        return {"action": "unknown", "intent": "filter", "planner": "nim"}
+
+    monkeypatch.setattr(supabase_provider, "authorize", authorize)
+    monkeypatch.setattr(main, "parse_filter_plan", fake_plan)
+    monkeypatch.setattr(main, "parse_agentic_command", fake_plan)
+    client = TestClient(main.app)
+    path = "/v1/local-planner/" + endpoint
+    headers = {"Authorization": "Bearer synthetic", "X-InsightFlow-Workspace-ID": "workspace"}
+    data = {"text": "filter Amount", "available_columns": ["Amount"]}
+    monkeypatch.setattr(supabase_provider, "authorization_context", lambda claims, workspace: {
+        "workspace_authorized": True, "role_ids": [role],
+    })
+    role = "employee"
+    assert client.post(path, json=data).status_code == 401
+    assert client.post(path, headers=headers, json=data).status_code == 403
+    role = "organization_owner"
+    calls.clear()
+    response = client.post(path, headers=headers, json=data)
+    assert response.status_code == 200
+    assert calls[0] == ("workspace", "analysis.run", None)
+    assert client.post(path, headers=headers, json={**data, "rows": [[1]]}).status_code == 400
+    assert client.post(path, headers=headers, json={**data, "dataset_id": "other"}).status_code == 400
+    assert client.post("/agentic_filter_plan", headers=headers, json=data).status_code == 403

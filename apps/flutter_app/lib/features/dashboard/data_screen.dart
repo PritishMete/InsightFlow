@@ -1737,7 +1737,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
             : '❌ ${result['error'] ?? 'The filter could not be applied.'}',
       });
     });
-    if (result['success'] == true) {
+    if (result['success'] == true && dataSourceMode != DataSourceMode.uploadedFile) {
       await refreshWorksheetNames();
       await syncHeadersSilently();
     }
@@ -1819,9 +1819,8 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       return supabaseAuthHeaders(resourceId: dataset);
     }
     final sheet = selectedSourceSheet ?? activeSheetName;
-    final id = dataSourceMode == DataSourceMode.uploadedFile
-        ? null
-        : await getWorkbookDatasetId(sheet);
+    if (dataSourceMode == DataSourceMode.uploadedFile) return supabaseAuthHeaders();
+    final id = await getWorkbookDatasetId(sheet);
     return supabaseAuthHeaders(resourceId: id?.isNotEmpty == true ? id : sheet);
   }
 
@@ -4455,6 +4454,19 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
                 "No matching data was found for the requested criteria in the current worksheet.\n\n(no rows returned)",
           };
         }
+      }
+
+      if (dataSourceMode == DataSourceMode.uploadedFile) {
+        // Browser uploads have no Office worksheet to write into.
+        final table = [
+          headerRow.join(' | '),
+          ...current.take(50).map((row) => row.join(' | ')),
+          if (current.length > 50) 'Showing the first 50 matches.',
+        ].join('\n');
+        return {
+          'success': true,
+          'stepSummary': '${current.length} matching rows\n$table',
+        };
       }
 
       final String requested = requestedSheetName.trim().isNotEmpty

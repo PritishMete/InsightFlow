@@ -296,7 +296,7 @@ from dataset_storage.routes import router as managed_dataset_router
 from dataset_storage.service import load_managed_dataset_dataframe
 from firebase_authz.middleware import FirebaseAuthorizationMiddleware
 from firebase_authz.observability import BackendRequestObservabilityMiddleware
-from firebase_authz.service import authorization as authorize_workspace_action, PermissionDenied as FirebasePermissionDenied
+from firebase_authz.service import authorization as authorize_workspace_action, AuthzError
 from secure_excel.service import list_supported_transforms
 from security_hardening import (
     OriginProtectionMiddleware,
@@ -1405,6 +1405,15 @@ async def agentic_filter_intent(payload: dict):
         return {"success": False, "error": "Could not determine filter intent safely."}
 
 
+@app.post("/v1/local-planner/filter")
+async def local_filter_plan(payload: dict):
+    try:
+        validate_metadata_planner_payload(payload, allow_sheets=False)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return await agentic_filter_plan(payload)
+
+
 @app.post("/agentic_filter_plan")
 async def agentic_filter_plan(payload: dict):
     """Build a filter plan from query + schema metadata only.
@@ -1421,6 +1430,7 @@ async def agentic_filter_plan(payload: dict):
         return {"success": False, "error": "Could not build a safe filter plan."}
 
 
+@app.post("/v1/local-planner/command")
 @app.post("/agentic_command")
 async def agentic_command(payload: dict, request: Request):
     try:
@@ -1489,13 +1499,17 @@ async def agentic_command(payload: dict, request: Request):
                 "categorize": "worksheet.modify",
             }.get(action_name, "analysis.run")
             try:
-                authorize_workspace_action(
-                    request.state.firebase_uid,
-                    request.state.workspace_id,
-                    action_permission,
-                    request.state.resource_id,
-                )
-            except (FirebasePermissionDenied, ValueError):
+                if request.url.path == "/v1/local-planner/command":
+                    from firebase_authz.supabase_provider import authorize
+                    authorize(request.state.verified_claims, request.state.workspace_id, action_permission, None)
+                else:
+                    authorize_workspace_action(
+                        request.state.firebase_uid,
+                        request.state.workspace_id,
+                        action_permission,
+                        request.state.resource_id,
+                    )
+            except (AuthzError, ValueError):
                 raise HTTPException(status_code=403, detail="Permission denied.")
 
         if dataset_id:
@@ -1519,6 +1533,8 @@ async def agentic_command(payload: dict, request: Request):
                 traceback.print_exc()
 
         return result
+    except HTTPException:
+        raise
     except Exception as e:
         # Print full traceback to Render logs — the previous version only
         # returned the error message to the client, so the real cause never
