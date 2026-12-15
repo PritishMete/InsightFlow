@@ -28,3 +28,15 @@ id = "curl-auth-header"
     paths = ['''(^|/)\.github/workflows/production-backend-smoke\.yml$''']
     regexTarget = "secret"
     regexes = ['''(?i)^invalid[-_].+$''']
+
+# The hCaptcha dashboard identifies this value as the public sitekey.
+# Only this ID in the admin widget is public. Keep all other matches in scope.
+[[rules]]
+id = "generic-api-key"
+
+    [[rules.allowlists]]
+    description = "Exact public hCaptcha widget ID in InsightFlow admin sign-in."
+    condition = "AND"
+    paths = ['''^apps/admin_portal/src/app\.js$''']
+    regexTarget = "secret"
+    regexes = ['''^0b74c4de-2000-4ee4-8baa-130882d49c42$''']
