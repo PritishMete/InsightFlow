@@ -10,7 +10,7 @@ try:
     from google.adk.sessions import InMemorySessionService
     from google.genai import types
 except Exception:  # pragma: no cover - import fallback for local tests
-    class _UnavailableGemini:
+    class _UnavailableNIM:
         def __init__(self, *args, **kwargs):
             raise RuntimeError("google.adk is unavailable in this environment.")
 
@@ -27,9 +27,9 @@ except Exception:  # pragma: no cover - import fallback for local tests
             def __init__(self, *args, **kwargs):
                 self.text = kwargs.get("text", "")
 
-    LlmAgent = _UnavailableGemini
-    SequentialAgent = _UnavailableGemini
-    Runner = _UnavailableGemini
+    LlmAgent = _UnavailableNIM
+    SequentialAgent = _UnavailableNIM
+    Runner = _UnavailableNIM
     InMemorySessionService = _UnavailableSessionService
     types = _TypesNamespace()
 
@@ -37,7 +37,7 @@ from command_agent import _extract_json
 from common.report.orchestrator import generate_structured_report_data
 from privacy_context import dataframe_profile, strict_enabled, sanitize_user_text, safe_columns
 
-MODEL = "gemini-3.5-flash"
+from common.nvidia_nim import agent_model
 
 
 
@@ -166,7 +166,7 @@ async def generate_report(df: pd.DataFrame, focus_analysis_types: list | None = 
 
     cleaning_agent = LlmAgent(
         name="cleaning_agent",
-        model=MODEL,
+        model=agent_model(),
         tools=[inspect_data, clean_data],
         instruction=(
             "You are a data cleaning agent. First call inspect_data. Then "
@@ -179,7 +179,7 @@ async def generate_report(df: pd.DataFrame, focus_analysis_types: list | None = 
 
     analysis_agent = LlmAgent(
         name="analysis_agent",
-        model=MODEL,
+        model=agent_model(),
         tools=[analyze_data],
         instruction=(
             "You are a data analysis agent. Call analyze_data. Then summarize "
@@ -201,7 +201,7 @@ async def generate_report(df: pd.DataFrame, focus_analysis_types: list | None = 
 
     report_agent = LlmAgent(
         name="report_agent",
-        model=MODEL,
+        model=agent_model(),
         instruction=(
             "Using the cleaning summary:\n{cleaning_summary}\n\n"
             "and the analysis summary:\n{analysis_summary}\n\n"
@@ -305,7 +305,7 @@ async def generate_structured_report(
     Flow (per the fix requirements):
         DataFrame -> clean -> Python analytics (existing detectors, via
         common/report/orchestrator.generate_structured_report_data) ->
-        structured results -> optional Gemini narrative that is given
+        structured results -> optional NIM narrative that is given
         those structured results as context and explicitly told not to
         invent its own numbers.
 
@@ -319,7 +319,7 @@ async def generate_structured_report(
 
     cleaning_agent = LlmAgent(
         name="cleaning_agent",
-        model=MODEL,
+        model=agent_model(),
         tools=[inspect_data, clean_data],
         instruction=(
             "You are a data cleaning agent. First call inspect_data. Then "
@@ -337,7 +337,7 @@ async def generate_structured_report(
     cleaned_df = state["df"]
     data_was_modified = bool(state.get("data_was_modified", False))
 
-    # ── Python analytics only — no Gemini call computes any of this. ───────
+    # ── Python analytics only — no NIM call computes any of this. ───────
     structured_data = generate_structured_report_data(
         cleaned_df,
         selected_analysis_ids or [],
@@ -365,7 +365,7 @@ async def generate_structured_report(
     elif structured_data or cleaning_summary:
         report_agent = LlmAgent(
             name="structured_report_agent",
-            model=MODEL,
+            model=agent_model(),
             instruction=(
                 "You write a short, business-style, non-technical report using ONLY the "
                 "already-computed analytical results given to you below. Do NOT calculate, "
@@ -431,7 +431,7 @@ async def suggest_analysis_types(df: pd.DataFrame) -> dict:
 
     agent = LlmAgent(
         name="analysis_type_suggester",
-        model=MODEL,
+        model=agent_model(),
         instruction=(
             "You are given a dataset's column names, data types, and a few "
             "sample values (JSON below). Propose 3 to 6 types of analysis "
@@ -507,7 +507,7 @@ async def explain_business_problems(
     analysis_titles = analysis_titles or {}
     agent = LlmAgent(
         name="business_problem_explainer",
-        model=MODEL,
+        model=agent_model(),
         instruction=(
             "You are given a dataset's column profile and a list of analysis "
             "types the user is considering running. For EACH selected "

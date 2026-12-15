@@ -21,7 +21,7 @@ try:
     from google.adk.sessions import InMemorySessionService
     from google.genai import types
 except Exception:  # pragma: no cover - import fallback for local tests
-    class _UnavailableGemini:
+    class _UnavailableNIM:
         def __init__(self, *args, **kwargs):
             raise RuntimeError("google.adk is unavailable in this environment.")
 
@@ -38,12 +38,12 @@ except Exception:  # pragma: no cover - import fallback for local tests
             def __init__(self, *args, **kwargs):
                 self.text = kwargs.get("text", "")
 
-    LlmAgent = _UnavailableGemini
-    Runner = _UnavailableGemini
+    LlmAgent = _UnavailableNIM
+    Runner = _UnavailableNIM
     InMemorySessionService = _UnavailableSessionService
     types = _TypesNamespace()
 from privacy_context import strict_enabled
-MODEL = "gemini-3.5-flash"
+from common.nvidia_nim import agent_model
 
 INSTRUCTION = """You are the Categorization Agent in an Excel data-analysis product.
 Your job is to map EVERY distinct input value shown in the supplied value list to one
@@ -171,7 +171,7 @@ def _extract_json(text: str) -> str:
 
 
 async def _ask_agent(user_request: str, source_column: str, values: list[str], categories: list[str], unmatched: str) -> dict[str, Any]:
-    agent = LlmAgent(name="categorization_agent", model=MODEL, instruction=INSTRUCTION,
+    agent = LlmAgent(name="categorization_agent", model=agent_model(), instruction=INSTRUCTION,
                      description="Maps real spreadsheet values into useful categories.")
     session_service = InMemorySessionService()
     app_name = "categorization_agent_app"
@@ -448,10 +448,10 @@ async def categorize_dataframe(df: pd.DataFrame, source_column: str, new_column:
     column_role = classify_column_operation(source_column, series, user_request)
     execution = {
         "ai_used": False,
-        "gemini_attempted": False,
-        "gemini_request_success": False,
-        "gemini_response_parsed": False,
-        "gemini_mapping_used": False,
+        "nim_attempted": False,
+        "nim_request_success": False,
+        "nim_response_parsed": False,
+        "nim_mapping_used": False,
         "privacy_mode": "local_only" if strict_enabled() else "remote_allowed",
         "raw_data_sent_to_ai": False,
         "metadata_sent_to_ai": False,
@@ -512,7 +512,7 @@ async def categorize_dataframe(df: pd.DataFrame, source_column: str, new_column:
             )
         try:
             execution.update({
-                "gemini_attempted": not strict_enabled(),
+                "nim_attempted": not strict_enabled(),
                 "raw_data_sent_to_ai": not strict_enabled(),
                 "metadata_sent_to_ai": not strict_enabled(),
                 "unique_values_sent_to_ai": not strict_enabled(),
@@ -528,11 +528,11 @@ async def categorize_dataframe(df: pd.DataFrame, source_column: str, new_column:
             fallback = str(plan.get("unmatchedLabel") or unmatched_label)
             execution.update({
                 "ai_used": True,
-                "categorization_engine": "gemini_assisted",
-                "engine_used": "gemini_assisted",
-                "gemini_request_success": True,
-                "gemini_response_parsed": True,
-                "gemini_mapping_used": True,
+                "categorization_engine": "nim_assisted",
+                "engine_used": "nim_assisted",
+                "nim_request_success": True,
+                "nim_response_parsed": True,
+                "nim_mapping_used": True,
                 "fallback_used": False,
                 "fallback_reason": None,
             })

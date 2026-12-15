@@ -9,7 +9,7 @@ try:
     from google.adk.sessions import InMemorySessionService
     from google.genai import types
 except Exception:  # pragma: no cover - import fallback for local tests
-    class _UnavailableGemini:
+    class _UnavailableNIM:
         def __init__(self, *args, **kwargs):
             raise RuntimeError("google.adk is unavailable in this environment.")
 
@@ -26,14 +26,14 @@ except Exception:  # pragma: no cover - import fallback for local tests
             def __init__(self, *args, **kwargs):
                 self.text = kwargs.get("text", "")
 
-    LlmAgent = _UnavailableGemini
-    Runner = _UnavailableGemini
+    LlmAgent = _UnavailableNIM
+    Runner = _UnavailableNIM
     InMemorySessionService = _UnavailableSessionService
     types = _TypesNamespace()
 from privacy_context import strict_enabled, safe_columns, sanitize_user_text, remap_plan
 from currency_utils import has_currency_conversion_intent
 
-MODEL = "gemini-3.5-flash"
+from common.nvidia_nim import agent_model
 
 SYSTEM_INSTRUCTION = """You are a command-parsing agent for a spreadsheet automation tool.
 
@@ -668,9 +668,9 @@ def _deterministic_filter_plan(user_text: str, available_columns: list[str]) -> 
 
 
 def _repair_explicit_filter_criteria(user_text: str, plan: dict, columns: list[str]) -> dict:
-    """Safety/consistency repair after Gemini, still metadata-only.
+    """Safety/consistency repair after NIM, still metadata-only.
 
-    Gemini remains the primary semantic interpreter. This validator only checks
+    NIM remains the primary semantic interpreter. This validator only checks
     for explicit criteria that are mechanically unambiguous (delivery, table
     booking, and numeric rating comparisons) and restores a missing predicate.
     It never inspects workbook rows.
@@ -702,21 +702,21 @@ def _repair_explicit_filter_criteria(user_text: str, plan: dict, columns: list[s
     if filters:
         plan["filters"] = filters
         plan["logic"] = "AND"
-        if plan.get("planner") == "gemini":
-            plan["planner"] = "gemini_validated"
+        if plan.get("planner") == "nim":
+            plan["planner"] = "nim_validated"
     return plan
 
 
 async def parse_filter_plan(user_text: str, available_columns: list[str] | None = None) -> dict:
-    """Use Gemini as the primary natural-language filter planner.
+    """Use NIM as the primary natural-language filter planner.
 
-    Privacy boundary: Gemini receives ONLY a redacted query plus anonymized
+    Privacy boundary: NIM receives ONLY a redacted query plus anonymized
     column aliases in strict mode. Workbook rows, cell values, previews, files,
     dataframes, and raw sheet contents are never sent. A deterministic parser
-    is retained only as a local/backend fallback if Gemini is unavailable or
+    is retained only as a local/backend fallback if NIM is unavailable or
     returns an invalid plan.
 
-    Making Gemini primary is intentional: natural-language requests such as
+    Making NIM primary is intentional: natural-language requests such as
     "restaurants having online table booking and online delivery and rating
     greater than 3.5" require semantic understanding rather than a growing
     collection of regular expressions.
@@ -731,7 +731,7 @@ async def parse_filter_plan(user_text: str, available_columns: list[str] | None 
     allowed_ops = sorted(FILTER_PLAN_OPERATORS)
     agent = LlmAgent(
         name="generic_filter_plan_agent",
-        model=MODEL,
+        model=agent_model(),
         instruction=(
             "You are a generic read-only data filter planner. Return ONLY JSON. "
             "Do not write SQL. Do not invent columns. In strict privacy mode the available "
@@ -775,7 +775,7 @@ async def parse_filter_plan(user_text: str, available_columns: list[str] | None 
         if not isinstance(parsed, dict):
             raise ValueError("Generic filter plan must be an object")
         if parsed.get("intent") != "filter":
-            return {"intent": "unsupported", "logic": "AND", "filters": [], "planner": "gemini"}
+            return {"intent": "unsupported", "logic": "AND", "filters": [], "planner": "nim"}
         filters = parsed.get("filters")
         if not isinstance(filters, list) or not filters:
             raise ValueError("Generic filter plan contains no filters")
@@ -799,7 +799,7 @@ async def parse_filter_plan(user_text: str, available_columns: list[str] | None 
         if op == "between":
             item["value2"] = f.get("value2")
         clean.append(item)
-    plan = {"intent": "filter", "logic": "AND", "filters": clean, "planner": "gemini"}
+    plan = {"intent": "filter", "logic": "AND", "filters": clean, "planner": "nim"}
     if strict:
         plan = remap_plan(plan, reverse_cols)
     return _repair_explicit_filter_criteria(user_text, plan, columns)
@@ -823,7 +823,7 @@ async def parse_filter_intent(user_text: str) -> dict:
     }
     agent = LlmAgent(
         name="filter_intent_agent",
-        model=MODEL,
+        model=agent_model(),
         instruction=(
             "You are a filter-intent parser. Return ONLY JSON with exactly these keys: "
             "entity, delivery, table_booking, location, rating, rating_operator, rating_value. "
@@ -956,7 +956,7 @@ async def parse_agentic_command(
     try:
         agent = LlmAgent(
             name="command_agent",
-            model=MODEL,
+            model=agent_model(),
             instruction=SYSTEM_INSTRUCTION,
             description="Parses a natural-language spreadsheet command into structured JSON.",
         )

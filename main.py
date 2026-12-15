@@ -27,7 +27,7 @@ import pandas as pd
 import io
 import json
 import traceback
-from urllib.request import Request as UrlRequest, urlopen
+from common.nvidia_nim import agent_model
 # Defer modules that pull in the heavyweight Google ADK dependency. Their
 # functions are still imported transparently on first use, but importing
 # main:app no longer performs the ADK import chain before Render can bind $PORT.
@@ -78,7 +78,7 @@ from common.order_cleaning import clean_order_fact
 from common.date_dimension import create_date_dimension
 from common.business_analysis import analyze_clean_model
 from common.dashboard import build_dashboard_from_tables
-# Keep the optional Gemini detail-analysis agent out of module initialization.
+# Keep the optional NIM detail-analysis agent out of module initialization.
 # google-adk pulls in the Google AI Platform stack, which can take long enough
 # on Render's Python 3.14 cold start to prevent Uvicorn from binding $PORT.
 # Import it only when /v2/detail-analysis actually needs the agent.
@@ -306,7 +306,7 @@ from security_hardening import (
     SecurityHeadersMiddleware,
 )
 
-# Load environment variables from .env (GOOGLE_API_KEY, etc.)
+# Load environment variables from .env (NVIDIA_API_KEY, etc.)
 # On Render, these are set directly in the dashboard instead, but load_dotenv()
 # is harmless there too — it just won't find a .env file and does nothing.
 load_dotenv()
@@ -594,7 +594,7 @@ def _get_or_create_history(session_id: str | None) -> TransformationHistory | No
 # File()/Form() parsing if called here; see sql_cache/multipart_utils.py).
 # On a >=95%-similar match against a past SUCCESSFUL query (see
 # sql_cache/service.py), returns the cached result directly and the route
-# below — and whatever Gemini call it would have made — never runs at all.
+# below — and whatever NIM call it would have made — never runs at all.
 # A miss is a complete no-op; the route runs exactly as it does today,
 # including on /smart_query where the uploaded file's bytes are proven to
 # reach the route completely unmodified. Zero changes to command_agent.py's
@@ -1323,8 +1323,8 @@ async def analyze_report_focused(
     (statistics/trend_insight/outliers/detected_kpis/recommendations/
     chart_recommendation/data_quality/executive_summary) are actually
     computed — by the existing Python detectors in common/insights and
-    common/statistics, never by Gemini — and returned in a shape compatible
-    with the Flutter AiReport.fromJson() model. Gemini remains responsible
+    common/statistics, never by NIM — and returned in a shape compatible
+    with the Flutter AiReport.fromJson() model. NIM remains responsible
     only for the human-readable 'report' narrative, and is given those
     structured results as context rather than calculating anything itself.
 
@@ -1434,7 +1434,7 @@ async def agentic_command(payload: dict, request: Request):
     # skipped entirely — behavior is byte-identical to before this change.
     # Once the Flutter side is ready to opt in, sending `dataset_id` (and
     # optionally `organization_id`) unlocks:
-    #   1. A plan-cache check BEFORE calling Gemini at all, and
+    #   1. A plan-cache check BEFORE calling NIM at all, and
     #   2. Logging of what got parsed, for that cache to learn from.
     # NOTE (honest limitation): "success" logged here reflects PARSE-time
     # confidence (did command_agent.py produce a usable action?), not
@@ -1592,9 +1592,10 @@ async def agentic_sheet_name(payload: dict):
         return {"success": False, "sheet_name": "Pipeline_Result", "error": "No operation description supplied."}
 
     try:
+        from ai_analyst import LlmAgent, _run_single_agent
         agent = LlmAgent(
             name="sheet_naming_agent",
-            model=MODEL,
+            model=agent_model(),
             instruction=(
                 "You name Excel output worksheets. Return ONLY JSON: "
                 "{\"sheet_name\":\"...\"}. The worksheet name must be understandable to a human and directly reflect the user query. "
@@ -1611,20 +1612,8 @@ async def agentic_sheet_name(payload: dict):
             ),
             description="Creates a safe, query-derived worksheet name.",
         )
-        session_service = InMemorySessionService()
-        app_name = "sheet_naming_agent_app"
-        user_id = "api_user"
-        session_id = str(uuid.uuid4())
-        await session_service.create_session(app_name=app_name, user_id=user_id, session_id=session_id)
-        runner = Runner(agent=agent, app_name=app_name, session_service=session_service)
         prompt = f"Operation: {operation}\nUser query: {query}\nOperation context: {json.dumps(context, ensure_ascii=False)}"
-        content = types.Content(role="user", parts=[types.Part(text=prompt)])
-        final_text = None
-        async for event in runner.run_async(user_id=user_id, session_id=session_id, new_message=content):
-            if event.is_final_response() and event.content and event.content.parts:
-                for part in event.content.parts:
-                    if getattr(part, "text", None):
-                        final_text = part.text
+        final_text = await _run_single_agent(agent, "sheet_naming_agent_app", prompt)
         if final_text:
             cleaned = re.sub(r"```(?:json)?|```", "", final_text).strip()
             try:
@@ -2066,18 +2055,6 @@ async def smart_query(
         except json.JSONDecodeError:
             sheets = []
 
-        lambda_result = await _run_lambda_analysis(text, df)
-        if lambda_result is not None:
-            safe_lambda_result = json_safe(lambda_result)
-            json.dumps(safe_lambda_result, allow_nan=False)
-            return JSONResponse(status_code=200, content=smart_query_envelope(
-                success=True,
-                route="lambda_analysis",
-                confidence=1.0,
-                message=str(lambda_result.get("short_answer", "Analysis completed.")),
-                analysis=safe_lambda_result,
-            ))
-
         result = await handle_smart_query(text, df, sheets)
         if isinstance(result, dict):
             metadata = result.setdefault("metadata", {})
@@ -2281,40 +2258,6 @@ async def detail_analysis_path(path: str = Form(...)):
         return {"success": False, "error": str(exc)}
 
 
-async def _run_lambda_analysis(question: str, df: pd.DataFrame) -> dict[str, Any] | None:
-    """Send uploaded/managed data to the configured AWS Lambda analysis service.
-
-    The Lambda service owns the NVIDIA NIM call. The API key remains only in
-    Lambda's environment and is never present in this backend or frontend.
-    """
-    endpoint = os.getenv("INSIGHTFLOW_LAMBDA_ANALYSIS_URL", "").strip()
-    if not endpoint:
-        return None
-    csv_text = df.to_csv(index=False)
-    payload = json.dumps({"csv": csv_text, "question": question}).encode("utf-8")
-
-    def _request() -> dict[str, Any]:
-        request = UrlRequest(
-            endpoint,
-            data=payload,
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        with urlopen(request, timeout=35) as response:
-            return json.loads(response.read().decode("utf-8"))
-
-    envelope = await asyncio.to_thread(_request)
-    status = int(envelope.get("statusCode", 200))
-    raw_body = envelope.get("body", envelope)
-    body = json.loads(raw_body) if isinstance(raw_body, str) else raw_body
-    if status >= 400:
-        message = body.get("error", "AWS Lambda analysis failed") if isinstance(body, dict) else "AWS Lambda analysis failed"
-        raise RuntimeError(message)
-    if not isinstance(body, dict):
-        raise RuntimeError("AWS Lambda returned an invalid analysis response")
-    return body
-
-
 def _safe_planner_query(value: object) -> str:
     """Remove file/schema-shaped tokens before a planner request is logged or sent."""
     if not isinstance(value, str) or len(value) > 1000:
@@ -2350,14 +2293,14 @@ async def chat_plan(payload: dict):
     try:
         query, roles, capabilities, context = _safe_planner_payload(payload)
         fallback = deterministic_chat_plan(query, roles, capabilities)
-        # The default remains local-only. A Gemini plan is opt-in and is still
+        # The default remains local-only. A NIM plan is opt-in and is still
         # validated before it can influence execution.
         planner = "deterministic_fallback"
         plan = fallback
-        gemini_enabled = os.getenv("DETAIL_ANALYSIS_CHAT_GEMINI_ENABLED", "false").casefold() == "true"
+        nim_enabled = os.getenv("DETAIL_ANALYSIS_CHAT_NIM_ENABLED", "false").casefold() == "true"
         metadata_ai_allowed = os.getenv("DETAIL_ANALYSIS_ALLOW_METADATA_AI", "false").casefold() == "true"
-        if gemini_enabled and metadata_ai_allowed:
-            from ai_analyst import MODEL, _run_single_agent, LlmAgent
+        if nim_enabled and metadata_ai_allowed:
+            from ai_analyst import _run_single_agent, LlmAgent
             prompt = json.dumps({
                 "request": query,
                 "available_dataset_roles": sorted(roles),
@@ -2369,13 +2312,13 @@ async def chat_plan(payload: dict):
                 "response_mode, response_depth, mutation_requested, confidence. Use only supplied abstract roles and "
                 "operations. Never request code, SQL, Python, raw data, filenames, column names, or values."
             )
-            agent = LlmAgent(name="chat_semantic_planner", model=MODEL, instruction=instruction, description="Metadata-only intent planner")
+            agent = LlmAgent(name="chat_semantic_planner", model=agent_model(), instruction=instruction, description="Metadata-only intent planner")
             for attempt in range(2):
                 try:
                     raw = await _run_single_agent(agent, "chat_semantic_planner", instruction + "\nMETADATA:\n" + prompt)
                     candidate = json.loads(raw.strip().removeprefix("```").removesuffix("```").strip())
                     plan = validate_chat_plan(candidate, roles, available_operations=set(capabilities))
-                    planner = "gemini"
+                    planner = "nim"
                     break
                 except Exception:
                     if attempt == 1:

@@ -1,6 +1,6 @@
 // lib/core/services/local_categorization_service.dart
 // Secure-local categorization and currency conversion.
-// The workbook rows NEVER leave the device. Gemini is used only by the
+// The workbook rows NEVER leave the device. NVIDIA NIM is used only by the
 // metadata-only /agentic_command planner to understand the user's request;
 // this service executes the returned plan locally.
 import 'dart:convert';
@@ -319,7 +319,7 @@ class LocalCategorizationService {
     final numberFormats=<String, String>{};
     final diagnostics = <String, dynamic>{
       'ai_used': false,
-      'gemini_attempted': false,
+      'nim_attempted': false,
       'privacy_mode': 'local_only',
       'raw_data_sent_to_ai': false,
       'values_sent_to_ai': 0,

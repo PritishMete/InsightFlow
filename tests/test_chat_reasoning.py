@@ -95,7 +95,7 @@ def test_planner_endpoint_accepts_only_abstract_context():
     assert rejected.status_code == 400
 
 
-def test_enabled_gemini_path_is_captured_and_metadata_only(monkeypatch):
+def test_enabled_nim_path_is_captured_and_metadata_only(monkeypatch):
     import ai_analyst
 
     captured = []
@@ -104,7 +104,7 @@ def test_enabled_gemini_path_is_captured_and_metadata_only(monkeypatch):
         captured.append(prompt)
         return '{"intent":"data_quality_analysis","dataset_scope":["customer_dimension_candidate"],"operations":["quality_validation"],"comparison_scope":[],"response_mode":"analyst_explanation","mutation_requested":false,"confidence":0.95}'
 
-    monkeypatch.setenv("DETAIL_ANALYSIS_CHAT_GEMINI_ENABLED", "true")
+    monkeypatch.setenv("DETAIL_ANALYSIS_CHAT_NIM_ENABLED", "true")
     monkeypatch.setenv("DETAIL_ANALYSIS_ALLOW_METADATA_AI", "true")
     monkeypatch.setattr(ai_analyst, "LlmAgent", lambda **kwargs: object())
     monkeypatch.setattr(ai_analyst, "_run_single_agent", fake_agent)
@@ -115,7 +115,7 @@ def test_enabled_gemini_path_is_captured_and_metadata_only(monkeypatch):
         "conversation_context": {},
     })
     assert response.status_code == 200
-    assert response.json()["planner"] == "gemini"
+    assert response.json()["planner"] == "nim"
     assert "customer raw data" in captured[0]
     assert "customer_id" not in captured[0]
     assert "customers_raw.csv" not in captured[0]

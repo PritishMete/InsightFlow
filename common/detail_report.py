@@ -1,7 +1,7 @@
 """Readable, sectioned report for multi-dataset profiling.
 
 The report is generated locally from deterministic observations. It is kept
-separate from the Gemini schema interpretation so narrative reasoning cannot
+separate from the NVIDIA NIM schema interpretation so narrative reasoning cannot
 alter measured counts or fabricate quality findings.
 """
 
@@ -361,13 +361,13 @@ def build_detail_report_data(result: dict[str, Any], tables: dict[str, pd.DataFr
 
 def render_detail_report(result: dict[str, Any]) -> str:
     report = result["detail_report"]
-    role = "Gemini interpretation" if result.get("diagnostics", {}).get("ai_used") else "deterministic fallback"
+    role = "NVIDIA NIM interpretation" if result.get("diagnostics", {}).get("ai_used") else "deterministic fallback"
     agent = result.get("agent_analysis", {})
     ai_quality = _agent_bullets(agent.get("other_data_quality_observations"))
     ai_fact = _agent_bullets(agent.get("fact_table_analysis"))
     ai_dimensions = _agent_bullets(agent.get("dimension_table_analysis"))
     quality_section = ai_quality if ai_quality else [
-        "The report is using deterministic quality evidence because Gemini metadata interpretation was unavailable.",
+        "The report is using deterministic quality evidence because NVIDIA NIM metadata interpretation was unavailable.",
         "Review missing keys, duplicate records, formula checks, and categorical inconsistencies before modeling.",
     ]
     fact_section = ai_fact or [

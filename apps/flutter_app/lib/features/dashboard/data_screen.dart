@@ -1637,6 +1637,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     Map<String, dynamic>? plan;
     if (privacyContext != null) {
       final response = await parseAgenticFilterPlan(
+        requestHeaders: _plannerHeaders,
         userText: privacyContext.sanitizedQuery,
         availableColumns: detectedHeaders,
       );
@@ -1808,6 +1809,22 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     return parts.isEmpty ? 'Filtered_Result' : parts.join('_');
   }
 
+  Future<Map<String, String>> _plannerHeaders() async {
+    final workingCopy = widget.managedWorkingCopyId?.trim();
+    final dataset = widget.managedDatasetId?.trim();
+    if (workingCopy != null && workingCopy.isNotEmpty) {
+      return supabaseAuthHeaders(resourceId: workingCopy);
+    }
+    if (dataset != null && dataset.isNotEmpty) {
+      return supabaseAuthHeaders(resourceId: dataset);
+    }
+    final sheet = selectedSourceSheet ?? activeSheetName;
+    final id = dataSourceMode == DataSourceMode.uploadedFile
+        ? null
+        : await getWorkbookDatasetId(sheet);
+    return supabaseAuthHeaders(resourceId: id?.isNotEmpty == true ? id : sheet);
+  }
+
   Future<void> processChatQuery() async {
     final query = chatController.text.trim();
     if (query.isEmpty) return;
@@ -1817,6 +1834,11 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       chatController.clear();
     });
 
+    // Managed rows stay server-side. Never calculate an answer from a preview.
+    if (isManagedDatasetSession) {
+      await _executeSmartQuery(query);
+      return;
+    }
     final lowerQuery = query.toLowerCase();
     if (dataSourceMode != DataSourceMode.uploadedFile && kIsWeb) {
       try {
@@ -1841,7 +1863,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     );
     if (localSecureHandled) return;
 
-    // Gemini is the primary natural-language planner. It receives only the
+    // NVIDIA NIM is the primary natural-language planner. It receives only the
     // user query + detected column names; the workbook rows stay local. The
     // returned structured predicates are validated and executed locally.
     final bool localFilterHandled = await _tryExecuteLocalNaturalFilterQuery(
@@ -1870,6 +1892,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
 
     if (isCategorizationQuery) {
       final parsed = await parseAgenticCommand(
+        requestHeaders: _plannerHeaders,
         userText: query,
         availableColumns: detectedHeaders,
         availableSheets: availableSheets,
@@ -1897,6 +1920,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     }
 
     final parsed = await parseAgenticCommand(
+      requestHeaders: _plannerHeaders,
       userText: query,
       availableColumns: detectedHeaders,
       availableSheets: availableSheets,
@@ -2398,7 +2422,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
             ? Map<String, dynamic>.from(response["diagnostics"] as Map)
             : const <String, dynamic>{};
         final executionSummary = diagnostics.isNotEmpty
-            ? "Execution: ${diagnostics['categorization_engine'] ?? 'local'}; Gemini used: ${diagnostics['ai_used'] == true ? 'yes' : 'no'}; privacy: ${diagnostics['privacy_mode'] ?? 'unknown'}."
+            ? "Execution: ${diagnostics['categorization_engine'] ?? 'local'}; NVIDIA NIM used: ${diagnostics['ai_used'] == true ? 'yes' : 'no'}; privacy: ${diagnostics['privacy_mode'] ?? 'unknown'}."
             : null;
         return {
           "success": true,
@@ -3200,6 +3224,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       ).hasMatch(lower);
       if (secureLocalOnly && isCategorizationQuery) {
         final parsed = await parseAgenticCommand(
+          requestHeaders: _plannerHeaders,
           userText: userText,
           availableColumns: detectedHeaders,
           availableSheets: availableSheets,
@@ -3228,6 +3253,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       ).hasMatch(lower);
       if (explicitPivotQuery) {
         final parsedPivot = await parseAgenticCommand(
+          requestHeaders: _plannerHeaders,
           userText: userText,
           availableColumns: detectedHeaders,
           availableSheets: availableSheets,
@@ -3250,7 +3276,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         }
       }
 
-      if (secureLocalOnly && SecureExcelLocalService.supportsQuery(userText)) {
+      if (!isManagedDatasetSession && secureLocalOnly && SecureExcelLocalService.supportsQuery(userText)) {
         final String? jsonString = await _fetchSourceData();
         if (jsonString == null || jsonString.isEmpty) {
           throw "No data found. Select a range or load a file first.";
