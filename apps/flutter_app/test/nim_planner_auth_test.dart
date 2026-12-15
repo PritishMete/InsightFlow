@@ -7,6 +7,33 @@ import 'package:http/testing.dart';
 import '../lib/core/services/agentic_command_executor.dart';
 
 void main() {
+  test('local CSV planner uses only the workspace metadata route', () async {
+    final paths = <String>[];
+    final client = MockClient((request) async {
+      paths.add(request.url.path);
+      expect(request.headers['x-insightflow-resource-id'], isNull);
+      expect(
+        jsonDecode(request.body).keys,
+        unorderedEquals(['text', 'available_columns']),
+      );
+      return http.Response(
+        '{"success":true,"plan":{"intent":"unsupported"}}',
+        200,
+      );
+    });
+    await http.runWithClient(() async {
+      await parseAgenticFilterPlan(
+        userText: 'Show Amount above 10',
+        availableColumns: ['Amount'],
+        requestHeaders: () async => {
+          'Authorization': 'Bearer synthetic',
+          'X-InsightFlow-Workspace-ID': 'test',
+        },
+      );
+    }, () => client);
+    expect(paths, ['/v1/local-planner/filter']);
+  });
+
   test(
     'both remote planners receive session headers only in HTTP headers',
     () async {

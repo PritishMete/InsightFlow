@@ -141,9 +141,16 @@ def managed_dataset_route_policy(method: str, path: str) -> tuple[str, bool] | N
     return None
 
 
+# Local files have no server resource. Only these metadata-only planners
+# can use the workspace and local-file permissions below.
+LOCAL_PLANNERS = frozenset({"/v1/local-planner/filter", "/v1/local-planner/command"})
+
+
 def route_policy(path: str) -> tuple[str, bool] | None:
     if path in PUBLIC_PATHS or any(path.startswith(prefix) for prefix in PUBLIC_PREFIXES):
         return None
+    if path in LOCAL_PLANNERS:
+        return "analysis.run", False
     for prefix, action, resource_mode in ROUTE_ACTIONS:
         if path == prefix or path.startswith(prefix):
             return action, resource_mode == "resource"
@@ -261,7 +268,19 @@ class FirebaseAuthorizationMiddleware(BaseHTTPMiddleware):
 
             from .supabase_provider import authorize as provider_authorize
             decision = provider_authorize(claims, workspace_id, action, resource_id or None)
-            if is_multipart_upload:
+            if request.url.path in LOCAL_PLANNERS:
+                if resource_id or is_multipart_upload:
+                    return JSONResponse(status_code=400, content={"detail": "Local metadata only."})
+                # Match DataScreen.canUploadDataset for browser-only files. No
+                # branch original is created, read or modified by this route.
+                from .supabase_provider import authorization_context
+                context = authorization_context(claims, workspace_id)
+                if not context.get("workspace_authorized") or not (
+                    set(context.get("role_ids", [])) & {"organization_owner", "branch_head"}
+                ):
+                    raise AuthzError("Local planning not permitted.")
+                request.state.verified_claims = claims
+            elif is_multipart_upload:
                 provider_authorize(claims, workspace_id, "dataset.upload", None)
             if schema_metadata:
                 request.state.verified_claims = claims

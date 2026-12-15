@@ -590,13 +590,14 @@ Future<Map<String, dynamic>> parseAgenticCommand({
       "available_columns": availableColumns,
       "available_sheets": availableSheets,
     });
+    final auth = await requestHeaders?.call();
+    final path = auth != null && !auth.containsKey('X-InsightFlow-Resource-ID')
+        ? '/v1/local-planner/command'
+        : '/agentic_command';
     final res = await http
         .post(
-      Uri.parse("$_agenticBackendUrl/agentic_command"),
-      headers: {
-        "Content-Type": "application/json",
-        if (requestHeaders != null) ...await requestHeaders(),
-      },
+      Uri.parse("$_agenticBackendUrl$path"),
+      headers: {"Content-Type": "application/json", ...?auth},
       body: jsonEncode({
         "text": userText,
         "available_columns": availableColumns,
@@ -675,13 +676,14 @@ Future<Map<String, dynamic>> parseAgenticFilterPlan({
       text: userText,
       availableColumns: availableColumns,
     );
+    final auth = await requestHeaders?.call();
+    final path = auth != null && !auth.containsKey('X-InsightFlow-Resource-ID')
+        ? '/v1/local-planner/filter'
+        : '/agentic_filter_plan';
     final res = await http
         .post(
-      Uri.parse("$_agenticBackendUrl/agentic_filter_plan"),
-      headers: {
-        "Content-Type": "application/json",
-        if (requestHeaders != null) ...await requestHeaders(),
-      },
+      Uri.parse("$_agenticBackendUrl$path"),
+      headers: {"Content-Type": "application/json", ...?auth},
       body: jsonEncode({
         "text": userText,
         "available_columns": availableColumns,
