@@ -85,6 +85,45 @@ def _logical_type(name: str, series: pd.Series) -> tuple[str, int]:
     return "text", 0
 
 
+def _dedup_key_options(df: pd.DataFrame, schema: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Suggest duplicate keys without selecting a mutation automatically."""
+    if not len(df):
+        return []
+    ranked = []
+    for entry in schema:
+        column = entry["column"]
+        tokens = set(re.findall(r"[a-z0-9]+", column.casefold()))
+        role = entry.get("role")
+        priority = (8 if tokens & {"id", "key", "code"} or role == "identifier" else
+                    7 if tokens & {"email", "mail", "phone", "mobile", "telephone", "tel"} else
+                    3 if role == "categorical" else 0)
+        if priority == 0:
+            continue
+        series = df[column]
+        missing = _missing_mask(series)
+        values = series.loc[~missing].astype("string").str.strip().str.casefold()
+        duplicate_rows = int(values.duplicated(keep=False).sum())
+        groups = int(values[values.duplicated(keep=False)].nunique())
+        ranked.append({"columns": [column], "label": column, "kind": "single_column",
+                       "confidence": round(min(0.99, 0.55 + priority * 0.04 + (0.2 if values.nunique() == len(values) else 0)), 2),
+                       "missing_rows": int(missing.sum()), "duplicate_rows": duplicate_rows,
+                       "duplicate_groups": groups, "unique_values": int(values.nunique()),
+                       "recommended": bool(priority >= 7 and duplicate_rows == 0 and not missing.any())})
+    # A phone number or email may be typed as numeric/text, so use the same
+    # name/role ranking above rather than excluding measure-typed candidates.
+    candidates = [item["columns"][0] for item in ranked if item["kind"] == "single_column"]
+    for index, left in enumerate(candidates):
+        for right in candidates[index + 1:]:
+            values = df[[left, right]].astype("string").fillna("").apply(lambda row: "\x1f".join(v.strip().casefold() for v in row), axis=1)
+            if not values.duplicated(keep=False).any():
+                ranked.append({"columns": [left, right], "label": f"{left} + {right}", "kind": "composite",
+                               "confidence": 0.78, "missing_rows": int((values == "\x1f").sum()),
+                               "duplicate_rows": 0, "duplicate_groups": 0,
+                               "unique_values": int(values.nunique()), "recommended": True})
+    ranked.sort(key=lambda item: (-int(item["recommended"]), -item["confidence"], len(item["columns"]), item["label"].casefold()))
+    return ranked[:12]
+
+
 def profile_dataframe(df: pd.DataFrame) -> dict[str, Any]:
     """Return a compact, evidence-based profile for one dataset."""
     rows = int(len(df))
@@ -170,11 +209,13 @@ def profile_dataframe(df: pd.DataFrame) -> dict[str, Any]:
     if not measure_columns:
         fact = "No clear numeric measures were observed; treat this as a descriptive entity table until business grain is confirmed."
 
+    dedup_options = _dedup_key_options(df, schema)
     return {
         "dataset_overview": {"rows": rows, "columns": len(columns), "grain": grain},
         "schema": schema,
         "primary_key_candidates": primary_candidates,
         "business_key_candidates": business_candidates,
+        "duplicate_key_options": dedup_options,
         "foreign_key_candidates": foreign_candidates,
         "relationships": ["Relationships to other tables cannot be verified from one scanned worksheet."],
         "invalid_or_suspicious_values": suspicious,

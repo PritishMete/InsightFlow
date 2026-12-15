@@ -3149,6 +3149,12 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       // so the Excel export can render the same text it shows in the UI.
       "reportText": r.report,
       "dataUnderstandingProfile": localProfile,
+      // Structured, non-mutating duplicate-key suggestions. The report and
+      // export layers can present these choices before a dedupe operation is
+      // authorized, including composite keys such as ID + Phone.
+      "duplicateKeyOptions": localProfile['duplicate_key_options'] is List
+          ? List<dynamic>.from(localProfile['duplicate_key_options'] as List)
+          : const [],
     };
   }
 
