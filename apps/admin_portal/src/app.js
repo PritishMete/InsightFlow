@@ -68,6 +68,20 @@ function login() {
   const error = document.querySelector('#error');
   let token = '', busy = false, widget;
   const update = () => { button.disabled = busy || !token; };
+  // Warm the configured Auth connection while the puzzle is open. No auth
+  // request is sent until the administrator submits a fresh proof.
+  const prepareVerifier = () => {
+    if (!form.isConnected || !supabaseUrl || form.querySelector('link[rel="preconnect"]')) return;
+    try {
+      const url = new URL(supabaseUrl);
+      if (url.protocol !== 'https:' || url.username || url.password) return;
+      const link = document.createElement('link');
+      link.rel = 'preconnect';
+      link.crossOrigin = 'anonymous';
+      link.href = url.origin;
+      form.append(link);
+    } catch { /* A connection hint is optional. */ }
+  };
   const invalidate = message => { token = ''; status.textContent = message; update(); };
   const mount = () => {
     if (!form.isConnected || widget !== undefined) return;
@@ -76,6 +90,7 @@ function login() {
       widget = globalThis.hcaptcha.render(document.getElementById('captcha'), {
         sitekey: '0b74c4de-2000-4ee4-8baa-130882d49c42', theme: 'dark',
         size: document.getElementById('captcha').clientWidth < 310 ? 'compact' : 'normal',
+        'open-callback': prepareVerifier,
         callback: value => { token = value; status.textContent = 'Security verification complete.'; update(); },
         'expired-callback': () => invalidate('Security verification expired. Complete it again.'),
         'error-callback': () => invalidate('Security verification unavailable. Reload to retry.'),
@@ -88,6 +103,8 @@ function login() {
     const script = document.createElement('script');
     globalThis.insightFlowAdminCaptchaReady = mount;
     script.src = 'https://js.hcaptcha.com/1/api.js?render=explicit&recaptchacompat=off&onload=insightFlowAdminCaptchaReady';
+    script.async = true;
+    script.fetchPriority = 'high';
     script.onerror = () => invalidate('Security verification unavailable. Reload to retry.');
     document.head.append(script);
   }
@@ -97,6 +114,7 @@ function login() {
     if (!supabaseUrl || !supabaseAnonKey) { error.textContent = 'Supabase configuration is unavailable.'; return; }
     const captchaToken = token;
     token = ''; busy = true; update(); error.textContent = '';
+    status.textContent = 'Signing in…';
     try {
       const fields = new FormData(form);
       const response = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
