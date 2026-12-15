@@ -148,3 +148,12 @@ Uploaded files skip Office Q&A writes. The local engine filters before ranking
 and grouping, supports explicit sums of two multiplied columns, and compares
 numeric columns locally. NIM plans retain flat OR logic. Mixed AND/OR requires
 clarification. Usage metrics depend on counts returned by the provider.
+
+### Managed analysis and Boolean filters
+The managed smart query route evaluates explicit grouped summaries, distinct counts,
+top-N, and row comparisons with a bounded parser before general planning. Parentheses
+override AND-before-OR precedence. Values are bound in DuckDB against authorized data.
+Unresolved WHERE disjunctions request clarification. Managed chat skips Excel export.
+A working-copy decision is reusable only within the same request for a matching
+workspace, copy and analysis action. The server pins the source version. Lambda
+releases pooled connections before freeze. Managed timing logs contain durations only.

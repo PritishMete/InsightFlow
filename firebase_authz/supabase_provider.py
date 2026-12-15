@@ -1748,7 +1748,7 @@ def authorize(claims: dict[str, Any], workspace_id: str, action: str, resource_i
             }
         if action == "analysis.run" and resource["resource_type"] == "working_copy":
             return {
-                **authorize_working_copy(claims, workspace_id, resource_id, "working_copy.view"),
+                **_authorize_copy_in_context(claims, workspace_id, resource_id, "working_copy.view", context),
                 "action": action,
             }
 
@@ -3148,7 +3148,12 @@ def authorize_working_copy(claims: dict[str, Any], workspace_id: str, working_co
     if action not in {"working_copy.view", "working_copy.modify", "working_copy.delete", "working_copy.assign"}:
         raise ValueError("Invalid working copy action.")
     context = authorization_context(claims, workspace_id)
-    if not context.get("workspace_authorized"):
+    return _authorize_copy_in_context(claims, workspace_id, working_copy_id, action, context)
+
+
+def _authorize_copy_in_context(claims, workspace_id, working_copy_id, action, context):
+    """Reuse only the fresh membership already resolved by this authorization call."""
+    if not context.get("workspace_authorized") or str(context.get("workspace_id")) != workspace_id:
         raise AuthzError("Workspace authorization denied.")
 
     organization_id = str(context["organization_id"])

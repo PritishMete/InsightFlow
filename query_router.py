@@ -522,6 +522,15 @@ def build_parameterized_filter_sql(
 def _build_filter_clause(f: dict, available_columns: list, table_name: str) -> str:
     col = _quote_ident(_resolve_column(f.get("column"), available_columns))
     op = f.get("operator")
+    op = {"greater_than_or_equal": "greater_than_equal",
+          "less_than_or_equal": "less_than_equal"}.get(op, op)
+    if op == "in":
+        values = f.get("value")
+        if not isinstance(values, list) or not 1 <= len(values) <= 100 or not all(
+            isinstance(value, (int, float, str)) for value in values
+        ):
+            raise PlanError("IN requires a non-empty list of up to 100 values.")
+        return f"{col} IN ({', '.join(_sql_literal(value) for value in values)})"
     if op not in FILTER_OPERATORS:
         raise PlanError(f"Unsupported filter operator '{op}'.")
     value = f.get("value")
@@ -631,11 +640,13 @@ def build_sql_from_plan(plan: dict, available_columns: list, table_name: str = T
 
     for m in metrics:
         func = (m.get("function") or "").lower()
-        if func not in AGG_FUNCTIONS:
+        if func not in AGG_FUNCTIONS and func != "count_distinct":
             raise PlanError(f"Unsupported aggregation function '{func}'.")
         col = _resolve_column(m.get("column"), resolvable_columns)
         alias = re.sub(r"\W+", "_", (m.get("alias") or f"{func}_{col}").strip().lower()).strip("_")
         expr = f"COUNT({_quote_ident(col)})" if func == "count" else f"{func.upper()}({_quote_ident(col)})"
+        if func == "count_distinct":
+            expr = f"COUNT(DISTINCT {_quote_ident(col)})"
         select_parts.append(f"{expr} AS {_quote_ident(alias)}")
         alias_lookup[alias.lower()] = expr
 
@@ -814,7 +825,15 @@ async def _run_router_agent(user_text: str, available_columns: list, df: pd.Data
     try:
         cleaned = _extract_json(final_text)
         parsed = json.loads(cleaned)
-        return remap_plan(remap_plan(parsed, reverse_cols), reverse_values) if strict_enabled() else parsed
+        if not strict_enabled():
+            return parsed
+        parsed = remap_plan(remap_plan(parsed, reverse_cols), reverse_values)
+        if isinstance(parsed, dict) and isinstance(parsed.get("message"), str):
+            parsed["message"] = re.sub(
+                r"\bFIELD_\d+\b", lambda m: reverse_cols.get(m[0].upper(), m[0]),
+                parsed["message"], flags=re.I,
+            )
+        return parsed
     except json.JSONDecodeError:
         logger.warning("NIM planner returned invalid JSON")
         return {"route": "operation", "plan": None, "confidence": 0.0,
@@ -1126,6 +1145,8 @@ async def handle_smart_query(
         except Exception as e:
             logger.exception("[query_router] Exception during routing")
             return _operation_error_response(
+                "The AI planner is unavailable. Retry or use an explicit calculation such as Total Sales by Region."
+                if "NVIDIA NIM inference failed" in str(e) else
                 "Internal error while routing the query — check server logs.",
                 error_type="ROUTING_FAILED", exception=str(e),
             )

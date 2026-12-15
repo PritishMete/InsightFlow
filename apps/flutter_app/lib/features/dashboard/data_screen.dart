@@ -3830,35 +3830,37 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         // writes a plain table instead — same data, just not a native
         // PivotTable object.
         String sheetNote = "";
-        try {
-          final agentName = await suggestAgenticSheetName(
-            query: userText,
-            operation: "query_result",
-            context: {
-              "result_columns": columns.map((e) => e.toString()).toList(),
-            },
-          );
-          final sheetName = _sanitizeSheetName(
-            agentName ??
-                _queryDerivedSheetName(userText, fallback: "Query_Result"),
-          );
-          final writeResult = await writeQueryResultToSheet(
-            json.encode({
-              "targetSheetName": sheetName,
-              "columns": columns,
-              "rows": resultRows,
-            }),
-          );
-          if (writeResult["success"] == true) {
-            sheetNote = "\n\n📄 Created and switched to sheet '$sheetName'.";
-            await refreshWorksheetNames();
-            await syncHeadersSilently();
-          } else {
-            sheetNote =
-                "\n\n⚠️ Could not write results to a sheet: ${writeResult['error'] ?? 'unknown error'}";
+        if (!managedRemoteSession) {
+          try {
+            final agentName = await suggestAgenticSheetName(
+              query: userText,
+              operation: "query_result",
+              context: {
+                "result_columns": columns.map((e) => e.toString()).toList(),
+              },
+            );
+            final sheetName = _sanitizeSheetName(
+              agentName ??
+                  _queryDerivedSheetName(userText, fallback: "Query_Result"),
+            );
+            final writeResult = await writeQueryResultToSheet(
+              json.encode({
+                "targetSheetName": sheetName,
+                "columns": columns,
+                "rows": resultRows,
+              }),
+            );
+            if (writeResult["success"] == true) {
+              sheetNote = "\n\n📄 Created and switched to sheet '$sheetName'.";
+              await refreshWorksheetNames();
+              await syncHeadersSilently();
+            } else {
+              sheetNote =
+                  "\n\n⚠️ Could not write results to a sheet: ${writeResult['error'] ?? 'unknown error'}";
+            }
+          } catch (e) {
+            sheetNote = "\n\n⚠️ Could not write results to a sheet: $e";
           }
-        } catch (e) {
-          sheetNote = "\n\n⚠️ Could not write results to a sheet: $e";
         }
 
         setState(() {
