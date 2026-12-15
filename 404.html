@@ -3,9 +3,12 @@
 <head>
   <base href="/">
   <meta charset="UTF-8">
-  <meta name="detail-analysis-build-id" content="8edbaf5bdf339bbd7a9f6eb2c3813dbdaa4eae7e">
+  <meta name="detail-analysis-build-id" content="9e65fb2bd1ef2cf0bdd2b9c781ad0c26f0aa085f">
   <meta name="google-signin-client_id" content="791927014116-q7fn5ki7os8qtf2i3orm5rqk54b8e46i.apps.googleusercontent.com">
   <title>InsightFlow</title>
+  <!-- Negotiate the SDK connection alongside Office and Flutter startup.
+       Only the enabled sign-in screen requests the actual provider script. -->
+  <link rel="preconnect" href="https://js.hcaptcha.com">
 
   <!-- Office.js may disable History methods even in a standalone browser.
        Capture native methods before loading the first external script. -->
@@ -91,7 +94,7 @@
 
     // Flutter reads buildConfig while evaluating the bootstrap script, so it
     // must be installed before the script is appended to the document.
-    var buildCommit = "8edbaf5bdf339bbd7a9f6eb2c3813dbdaa4eae7e";
+    var buildCommit = "9e65fb2bd1ef2cf0bdd2b9c781ad0c26f0aa085f";
     window._flutter = window._flutter || {};
     window._flutter.buildConfig = {
       builds: [{
