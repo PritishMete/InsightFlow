@@ -5,4 +5,15 @@ from mangum import Mangum
 from main import app
 
 
-handler = Mangum(app, lifespan="auto")
+from core.db import engine
+
+
+_asgi = Mangum(app, lifespan="auto")
+
+
+def handler(event, context):
+    try:
+        return _asgi(event, context)
+    finally:
+        # End all reuse here, including for failed requests.
+        engine.pool.dispose()

@@ -734,6 +734,7 @@ def load_managed_dataset_dataframe(
     dataset_id: str | None = None,
     version_id: str | None = None,
     working_copy_id: str | None = None,
+    request_decision: dict | None = None,
 ) -> pd.DataFrame:
     """Materialize one authorized managed version for an analysis request.
 
@@ -741,18 +742,24 @@ def load_managed_dataset_dataframe(
     on the backend so a managed 500k-row dataset is never copied into the
     browser just to run a remote analytical query.
     """
-    claims = _claims(token)
-    context = _authorization_context(claims, workspace_id)
     if working_copy_id:
-        # Resolve source and pinned version exclusively server-side. The client
-        # cannot convert a copy request into a direct original read by choosing
-        # an original dataset ID or newer version.
-        copy_context = authorize_working_copy(
-            claims, workspace_id, working_copy_id, "working_copy.view"
-        )
-        dataset_id = str(copy_context["source_dataset_id"])
-        version_id = str(copy_context["source_version"])
+        # Only middleware can supply this server-side decision. It already
+        # verified the bearer, analysis.run and working_copy.view for this request.
+        context = request_decision or {}
+        if not (context.get("authorized") is True
+                and context.get("workspace_authorized") is True
+                and context.get("action") == "analysis.run"
+                and context.get("workspace_id") == workspace_id
+                and context.get("working_copy_id") == working_copy_id
+                and context.get("source_dataset_id") and context.get("source_version")):
+            context = authorize_working_copy(
+                _claims(token), workspace_id, working_copy_id, "working_copy.view"
+            )
+        dataset_id = str(context["source_dataset_id"])
+        version_id = str(context["source_version"])
     else:
+        claims = _claims(token)
+        context = _authorization_context(claims, workspace_id)
         if not dataset_id:
             raise ValueError("A managed dataset or authorized working copy is required.")
         _authorize_dataset(claims, workspace_id, dataset_id, "dataset.view_original")

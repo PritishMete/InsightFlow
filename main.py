@@ -97,6 +97,8 @@ from common.chat_reasoning import (
 from common.transformations import TransformationEngine, TransformationHistory, transformation_names
 
 logger = logging.getLogger(__name__)
+_managed_timing = logging.getLogger("insightflow.managed_timing")
+_managed_timing.setLevel(logging.INFO)
 
 _LEARNING_EVENT_TASKS: set[asyncio.Task[Any]] = set()
 _BUSINESS_MODEL_CACHE: tuple[tuple[tuple[str, str], ...], dict[str, Any]] | None = None
@@ -2008,6 +2010,7 @@ async def smart_query(
     managed_working_copy_id: str | None = Form(None),
     authorization: str | None = Header(default=None),
     workspace_id: str | None = Header(default=None, alias="X-InsightFlow-Workspace-ID"),
+    request: Request = None,
 ):
     """
     Single entry point for natural-language requests. The router agent decides
@@ -2045,13 +2048,16 @@ async def smart_query(
         if managed_working_copy_id or managed_dataset_id:
             if not authorization or not authorization.startswith("Bearer ") or not workspace_id:
                 return JSONResponse(status_code=401, content={"success": False, "error": "Authentication and workspace authorization are required."})
+            managed_start = time.monotonic()
             df = load_managed_dataset_dataframe(
                 workspace_id=workspace_id,
                 token=authorization[7:].strip(),
                 dataset_id=managed_dataset_id,
                 version_id=managed_version_id,
                 working_copy_id=managed_working_copy_id,
+                request_decision=getattr(request.state, "authorization", None) if request else None,
             )
+            loaded_at = time.monotonic()
             excel_context = None
         else:
             if file is None:
@@ -2071,7 +2077,19 @@ async def smart_query(
         except json.JSONDecodeError:
             sheets = []
 
-        result = await handle_smart_query(text, df, sheets)
+        result = None
+        if managed_working_copy_id or managed_dataset_id:
+            from common.grouped_query import grouped_query, clarification
+            result = grouped_query(text, df)
+            # Older planners have flat AND-only predicates. Never let them
+            # silently reinterpret a disjunction as an intersection.
+            if result is None and re.search(r"\bwhere\b.*\bor\b", text, re.I | re.S):
+                result = clarification()
+        if result is None:
+            result = await handle_smart_query(text, df, sheets)
+        if managed_working_copy_id or managed_dataset_id:
+            _managed_timing.info("Managed query load_ms=%d execution_ms=%d",
+                        (loaded_at - managed_start) * 1000, (time.monotonic() - loaded_at) * 1000)
         if isinstance(result, dict):
             metadata = result.setdefault("metadata", {})
             learning = metadata.setdefault("learning", {})
