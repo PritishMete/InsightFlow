@@ -138563,41 +138563,43 @@ f6=i.b(J.j(f5,"columns"))?J.j(f5,"columns"):[]
 f7=i.b(J.j(f5,"rows"))?J.j(f5,"rows"):[]
 f8=n.a2A(f6,f7)
 h0.a=""
-p=87
+s=!b9?86:87
+break
+case 86:p=89
 i=t.N
 g9=J.cz(f6,new A.atX(),i)
 g9=A.F(g9,g9.$ti.i("ad.E"))
-s=90
+s=92
 return A.h(A.VA(A.y(["result_columns",g9],i,h1),"query_result",j0),$async$dD)
-case 90:f9=j2
+case 92:f9=j2
 g9=f9
 g0=n.x5(g9==null?n.RC(j0,"Query_Result"):g9)
-s=91
+s=93
 return A.h(A.v7(B.x.dQ(A.y(["targetSheetName",g0,"columns",f6,"rows",f7],i,t.K))),$async$dD)
-case 91:g1=j2
-s=J.e(J.j(g1,"success"),!0)?92:94
+case 93:g1=j2
+s=J.e(J.j(g1,"success"),!0)?94:96
 break
-case 92:h0.a="\n\n\ud83d\udcc4 Created and switched to sheet '"+A.m(g0)+"'."
-s=95
+case 94:h0.a="\n\n\ud83d\udcc4 Created and switched to sheet '"+A.m(g0)+"'."
+s=97
 return A.h(n.fK(),$async$dD)
-case 95:s=96
+case 97:s=98
 return A.h(n.fD(),$async$dD)
-case 96:s=93
+case 98:s=95
 break
-case 94:i=J.j(g1,"error")
+case 96:i=J.j(g1,"error")
 h0.a=u.r+A.m(i==null?"unknown error":i)
-case 93:p=4
-s=89
+case 95:p=4
+s=91
 break
-case 87:p=86
+case 89:p=88
 i7=o.pop()
 g2=A.a2(i7)
 h0.a=u.r+A.m(g2)
-s=89
+s=91
 break
-case 86:s=4
+case 88:s=4
 break
-case 89:n.p(new A.atY(g8,h0,n,f8))
+case 91:case 87:n.p(new A.atY(g8,h0,n,f8))
 s=1
 break
 case 85:g8=t.N
@@ -138612,15 +138614,15 @@ g6=J.l(i==null?"Transformation failed.":i)
 n.p(new A.atZ(n,g6))
 n.ju(g6)
 s=1
-break}s=B.c.l(B.E2,g4)?97:99
+break}s=B.c.l(B.E2,g4)?99:101
 break
-case 97:s=100
+case 99:s=102
 return A.h(n.hH(g4,g3),$async$dD)
-case 100:s=98
+case 102:s=100
 break
-case 99:s=101
+case 101:s=103
 return A.h(n.ld(i),$async$dD)
-case 101:case 98:p=2
+case 103:case 100:p=2
 s=6
 break
 case 4:p=3
