@@ -229,12 +229,33 @@ test("watchdog timeout and duplicate requests cannot continue authentication", a
   assert.equal(await retry, "fresh-token");
 });
 
+test("long hCaptcha proofs stay intact and the routing tag is outside the limit", async () => {
+  const env = setup();
+  for (const action of ["password_sign_in", "google_sign_in"]) {
+    for (const length of [2049, 16384]) {
+      const proof = "x".repeat(length);
+      const result = env.requestOutcome("public-site-key", action);
+      await flush();
+      env.options().callback(proof);
+      assert.deepEqual(JSON.parse(await result), {
+        token: action === "google_sign_in" ? "hcaptcha:" + proof : proof,
+      });
+    }
+  }
+  for (const [value, error] of [[null, "invalid_token"], ["x".repeat(16385), "token_too_long"]]) {
+    const result = env.requestOutcome("public-site-key", "google_sign_in");
+    await flush();
+    env.options().callback(value);
+    assert.deepEqual(JSON.parse(await result), {error});
+  }
+});
+
 test("malformed tokens and action inputs fail closed", async () => {
   const env = setup();
   await assert.rejects(env.request("", "sign_up"), /CAPTCHA request unavailable/);
   await assert.rejects(env.request("configured-site-key", ["sign_up"]), /CAPTCHA request unavailable/);
   await assert.rejects(env.request("configured-site-key", "bad action"), /CAPTCHA request unavailable/);
-  for (const token of ["", "   ", null, "x".repeat(2049)]) {
+  for (const token of ["", "   ", null, "x".repeat(16385)]) {
     const request = env.request("configured-site-key", "sign_up");
     const rejection = assert.rejects(request, /CAPTCHA verification unavailable/);
     await flush();

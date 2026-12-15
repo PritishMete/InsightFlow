@@ -9,6 +9,19 @@ import 'captcha_timeout.dart';
 import 'auth_captcha_bridge_stub.dart'
     if (dart.library.js_interop) 'auth_captcha_bridge_web.dart' as bridge;
 
+// Bound the raw proof separately from the provider tag used by Google OAuth.
+const _hCaptchaLimit = 16384;
+const _hCaptchaTag = 'hcaptcha:';
+
+bool _validProof(String token, {required bool google}) {
+  if (google && token.startsWith(_hCaptchaTag)) {
+    final proof = token.substring(_hCaptchaTag.length);
+    return proof.trim().isNotEmpty && proof.length <= _hCaptchaLimit;
+  }
+  // Untagged Google requests are legacy Turnstile proofs.
+  return token.trim().isNotEmpty && token.length <= (google ? 2048 : _hCaptchaLimit);
+}
+
 /// Resolve a fresh token for one explicit auth operation. An enabled
 /// deployment never continues with an empty, cancelled or failed challenge.
 Future<String?> resolveAuthCaptchaToken({
@@ -32,6 +45,7 @@ Future<String?> resolveAuthCaptchaToken({
       'CAPTCHA could not verify your device clock. Check the date and time, then retry.',
       'CAPTCHA could not connect. Check your internet connection and try again.',
       'CAPTCHA timed out. Please try again.',
+      'CAPTCHA returned an invalid response. Please start a new verification.',
       'CAPTCHA is not supported in this browser. Try an updated browser.',
     };
     if (safeMessages.contains(error.message)) rethrow;
@@ -42,7 +56,7 @@ Future<String?> resolveAuthCaptchaToken({
   if (token.isEmpty) {
     throw StateError('CAPTCHA was cancelled. Please try again.');
   }
-  if (token.length > 2048) {
+  if (!_validProof(token, google: action == 'google_sign_in')) {
     throw StateError('CAPTCHA verification failed. Please try again.');
   }
   return token;
@@ -60,7 +74,7 @@ Future<void> verifyGoogleCaptchaToken({
   void report(String status, String? code, [int? httpStatus]) {
     try { onDiagnostic?.call(status, code, httpStatus); } catch (_) {}
   }
-  if (token.isEmpty || token.length > 2048) {
+  if (!_validProof(token, google: true)) {
     throw StateError('CAPTCHA verification failed. Please try again.');
   }
   report('started', null);

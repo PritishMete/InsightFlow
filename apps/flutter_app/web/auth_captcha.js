@@ -1,6 +1,8 @@
 /* Preload the provider on sign-in; render a fresh challenge only on an auth action. */
 (() => {
   "use strict";
+  // Bound the opaque hCaptcha response independently of the Google routing tag.
+  const maxHCaptchaLength = 16384;
   let pending = false;
   let loading;
   function loadProvider() {
@@ -156,8 +158,10 @@
           size: window.innerWidth < 390 ? "compact" : "normal",
           callback: token => {
             if (settled) return;
-            if (typeof token !== "string" || !token.trim() || token.length > 2048) {
+            if (typeof token !== "string" || !token.trim()) {
               finish("", "invalid_token");
+            } else if (token.length > maxHCaptchaLength) {
+              finish("", "token_too_long");
             } else {
               finish(token, false);
             }
