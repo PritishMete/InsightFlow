@@ -46,5 +46,95 @@
   function chartTitle(group,label,limit){const words=v=>String(v||'').replace(/[_-]+/g,' ').replace(/\s+/g,' ').trim().replace(/\b\w/g,m=>m.toUpperCase());let g=words(group);if(!/s$/i.test(g)){if(/[^aeiou]y$/i.test(g))g=g.slice(0,-1)+'ies';else if(/(s|x|z|ch|sh)$/i.test(g))g+='es';else g+='s';}return(limit!==null&&limit!==undefined?'Top '+limit+' ':'')+g+' by '+words(label);}
   function aggregate(matrix,query){const prepared=prepare(matrix),diagnostics={input_rows:Array.isArray(matrix)?matrix.length:0,input_columns:Array.isArray(matrix)?Math.max(0,...matrix.filter(Array.isArray).map(r=>r.length)):0,header_index:prepared.headerIndex,header_count:prepared.headers.filter(Boolean).length,data_rows:prepared.rows.length,aggregation_resolution:'pending',source_mutated:false};if(!prepared.headers.length||!prepared.rows.length)return{success:false,route:'operation',error:'Dataset is empty or no worksheet header/data row could be resolved.',local_secure:true,diagnostics,source_mutated:false};const spec=parse(query),group=resolveGroup(prepared.headers,spec.groupText);diagnostics.group_requested=spec.groupText;diagnostics.schema_columns=prepared.headers.slice();diagnostics.group_resolution=group.index>=0?'resolved':(group.candidates.length>1?'ambiguous':'not_found');if(group.index<0){const detail=group.candidates.length>1?`Grouping column \"${spec.groupText}\" is ambiguous; candidates: ${group.candidates.map(x=>x.name).join(', ')}.`:(/^products?$/.test(normalize(spec.groupText))?`The current worksheet does not contain product information, so product-level revenue cannot be calculated. Available columns: ${prepared.headers.join(', ')}.`:`Could not resolve grouping column \"${spec.groupText||'requested field'}\" from the current worksheet schema. Available columns: ${prepared.headers.join(', ')}.`);return{success:false,route:'operation',operation:{action:'aggregate',candidates:group.candidates.map(x=>x.name)},error:detail,local_secure:true,diagnostics,source_mutated:false};}diagnostics.resolved_group_column=prepared.headers[group.index];let measure={index:-1,requested:spec.measureText,candidates:[]},derivedRevenue=false,derivedInputs={quantity:{index:-1},unitPrice:{index:-1}};if(spec.mode!=='count'){measure=resolveMeasure(prepared.headers,spec.measureText,query);diagnostics.measure_resolution=measure.index>=0?'resolved':(measure.candidates.length>1?'ambiguous':'not_found');diagnostics.measure_requested=spec.measureText;if(measure.index<0&&revenueIntent(query)){derivedInputs=resolveDerivedRevenueInputs(prepared.headers);if(derivedInputs.quantity.index>=0&&derivedInputs.unitPrice.index>=0){derivedRevenue=true;diagnostics.revenue_resolution='derived';diagnostics.derived_revenue=true;diagnostics.revenue_inputs={quantity:prepared.headers[derivedInputs.quantity.index],unit_price:prepared.headers[derivedInputs.unitPrice.index]};}else if(measure.candidates.length===0)return revenueUnavailable(diagnostics,derivedInputs);}if(measure.index>=0 && !derivedRevenue && !spec.explicitMode && /\bprice\b/.test(normalize(spec.measureText))){if(isExplicitResolvedPriceMeasure(spec,measure,prepared.headers)&&isRankingIntent(query)){spec.mode='max';diagnostics.measure_defaulted_to='max_for_explicit_price_ranking';}else{return{success:false,route:'operation',operation:{action:'clarification',resolved_measure:prepared.headers[measure.index],question:'Do you mean highest individual '+prepared.headers[measure.index]+', average '+prepared.headers[measure.index]+', or total '+prepared.headers[measure.index]+'?'},error:'Please specify how to rank this price measure: highest individual, average, or total.',local_secure:true,diagnostics:{...diagnostics,aggregation_resolution:'clarification',resolved_measure_column:prepared.headers[measure.index]},source_mutated:false};}}if(measure.index<0&&!derivedRevenue){const detail=measure.candidates.length>1?`Measurement column \"${spec.measureText}\" is ambiguous; candidates: ${measure.candidates.map(x=>x.name).join(', ')}.`:`Could not resolve measurement column \"${spec.measureText||'requested field'}\" from the current worksheet schema.`;return{success:false,route:'operation',operation:{action:'aggregate',candidates:measure.candidates.map(x=>x.name)},error:detail,local_secure:true,diagnostics,source_mutated:false};}if(measure.index>=0)diagnostics.resolved_measure_column=prepared.headers[measure.index];}else diagnostics.measure_resolution='not_required';const groups=new Map();for(const row of prepared.rows){const key=blank(row[group.index])?null:row[group.index],mapKey=key===null?'__NULL__':`${typeof key}:${String(key)}`;if(!groups.has(mapKey))groups.set(mapKey,{key,values:[],count:0});const bucket=groups.get(mapKey);bucket.count++;if(spec.mode!=='count'){let n=null;if(derivedRevenue){const quantity=numeric(row[derivedInputs.quantity.index]),price=numeric(row[derivedInputs.unitPrice.index]);if(quantity!==null&&price!==null)n=quantity*price;}else n=numeric(row[measure.index]);if(n!==null)bucket.values.push(n);}}const output=[];for(const bucket of groups.values()){let value=bucket.count;if(spec.mode!=='count'){if(!bucket.values.length)continue;if(spec.mode==='sum')value=bucket.values.reduce((a,b)=>a+b,0);else if(spec.mode==='min')value=Math.min(...bucket.values);else if(spec.mode==='max')value=Math.max(...bucket.values);else value=bucket.values.reduce((a,b)=>a+b,0)/bucket.values.length;}output.push({key:bucket.key,value,count:bucket.count,valid_measurements:bucket.values.length});}output.sort((a,b)=>{const byValue=spec.direction==='asc'?a.value-b.value:b.value-a.value;if(byValue!==0)return byValue;const ak=a.key===null?'':String(a.key).toLowerCase(),bk=b.key===null?'':String(b.key).toLowerCase();return ak<bk?-1:ak>bk?1:0;});const namedOutput=output.filter(x=>x.key!==null);if(isRankingIntent(query)&&spec.limit===null&&!spec.allRequested){return{success:true,route:'operation',operation:{action:'rank_selection',group_by:[prepared.headers[group.index]],measure:derivedRevenue?null:(measure.index>=0?prepared.headers[measure.index]:null),derived_measure:derivedRevenue?'quantity * unit price':null,aggregation:spec.mode,sort:spec.direction,available_count:namedOutput.length,hypothetical:false,source_mutated:false},message:'How many '+prepared.headers[group.index]+' would you like to see?',local_secure:true,diagnostics:{...diagnostics,aggregation_resolution:'resolved',group_count:output.length,named_group_count:namedOutput.length,returned_group_count:0,ranking_requires_count:true,tie_policy:'Exact requested count; equal-value ties are broken deterministically by group label.'},source_mutated:false};}let selected=output;if(spec.limit!==null)selected=namedOutput.slice(0,spec.limit);const hypothetical=!derivedRevenue&&measure.index>=0&&/\bhypothetical\b/i.test(String(prepared.headers[measure.index]));const measureName=measure.index>=0?prepared.headers[measure.index]:(derivedRevenue?'Revenue':spec.measureText||'Value');const cleanMeasure=measureName.replace(/\s*\(\s*hypothetical\s*\)/i,'').trim();let label;if(spec.mode==='count')label='Count';else if(spec.mode==='sum')label='Total '+(hypothetical?'Hypothetical ':'')+cleanMeasure;else if(spec.mode==='average')label='Average '+(hypothetical?'Hypothetical ':'')+cleanMeasure;else if(spec.mode==='min')label='Minimum '+(hypothetical?'Hypothetical ':'')+cleanMeasure;else label='Maximum '+(hypothetical?'Hypothetical ':'')+cleanMeasure;const rows=selected.map(x=>({[prepared.headers[group.index]]:x.key,[label]:Number.isInteger(x.value)?x.value:Number(x.value.toFixed(10))})),columns=[prepared.headers[group.index],label];diagnostics.aggregation_resolution='resolved';diagnostics.group_count=output.length;diagnostics.named_group_count=namedOutput.length;diagnostics.returned_group_count=rows.length;diagnostics.operation=spec.mode+'_by_group';diagnostics.hypothetical=hypothetical;diagnostics.ranking=spec.limit!==null||isRankingIntent(query);diagnostics.tie_policy='Exact requested count; equal-value ties are broken deterministically by group label.';return{success:true,route:'operation',operation:{action:'aggregate',group_by:[prepared.headers[group.index]],measure:derivedRevenue?null:(measure.index>=0?prepared.headers[measure.index]:null),derived_measure:derivedRevenue?'quantity * unit price':null,aggregation:spec.mode,sort:spec.direction,limit:spec.limit,columns,rows,row_count:rows.length,hypothetical,source_mutated:false,chart:(requestedChart(query)?{chartType:requestedChart(query).chartType,categoryColumn:prepared.headers[group.index],valueColumn:label,title:chartTitle(prepared.headers[group.index],label,spec.limit),columns}:null)},message:(hypothetical?'HYPOTHETICAL REVENUE: ':'')+'Calculated '+label+' by '+prepared.headers[group.index]+' locally ('+rows.length+' result groups).',local_secure:true,diagnostics,source_mutated:false};}
 
-  window.executeSecureExcelQuery=async function(optionsJson){try{const options=typeof optionsJson==='string'?JSON.parse(optionsJson):optionsJson,query=String(options&&options.query||'').trim(),normalized=normalize(query),rows=options&&Array.isArray(options.rows)?options.rows:[],existingGroupedCount=/\b(?:count|how many|number of)\b/.test(normalized)&&/\b(?:each|per|by|group(?:ed)?\s+by)\b/.test(normalized);if(looksLikeFilteredCount(query))return JSON.stringify(filteredCount(rows,query));if(existingGroupedCount)return previousExecute(optionsJson);if(looksLikeAggregation(query))return JSON.stringify(aggregate(rows,query));return previousExecute(optionsJson);}catch(error){return JSON.stringify({success:false,route:'operation',error:`Local Excel operation failed: ${error}`,local_secure:true,source_mutated:false});}};
+  // Resolve every qualifier before grouping. Never rank an unfiltered fallback.
+  function conditionalAggregate(matrix, query) {
+    const suffix = query.match(/\s+(for(?!\s+each\b)|where|with)\s+(.+?)\s*[?.]?\s*$/i);
+    if (suffix && suffix[1].toLowerCase() === 'with' && !/\b(by|per|each)\b/i.test(query.slice(0, suffix.index))) {
+      return aggregate(matrix, query);
+    }
+    const formula = /\s+as\s+(?:the\s+)?sum\s+of\s+(.+?)\s*(?:\btimes\b|\bmultiplied by\b|[×*])\s*(.+?)\s*[?.]?\s*$/i;
+    if (!suffix && !formula.test(query)) return aggregate(matrix, query);
+    let {headers, rows} = prepare(matrix);
+    const fail = error => ({success:false, route:'operation', error, local_secure:true, source_mutated:false});
+    function column(name) {
+      const hits = infos(headers).filter(h => h.c === compact(name));
+      return hits.length === 1 ? hits[0].i : -1;
+    }
+    const literal = value => String(value ?? '').trim().toLowerCase();
+    const applied = [];
+    if (suffix) {
+      query = query.slice(0, suffix.index);
+      const clause = suffix[2].replace(/\s+only$/i, '').trim();
+      if (clause.length > 512 || clause.split(/\s+/).length > 32) return fail('Please shorten the filter.');
+      const any = /\s+or\s+/i.test(clause);
+      if (any && /\s+and\s+/i.test(clause)) return fail('Please separate mixed AND and OR conditions.');
+      const predicates = [];
+      for (const part of clause.split(/\s+(?:and|or)\s+/i)) {
+        const condition = part.match(/^(.+?)\s*(>=|<=|!=|=|>|<|\bis\b|\bequals?\b|\babove\b|\bbelow\b)\s*(.+)$/i);
+        if (condition) {
+          const index = column(condition[1]);
+          if (index < 0) return fail('Please specify an unambiguous filter column.');
+          const op = condition[2].toLowerCase();
+          const value = literal(condition[3].replace(/^["']|["']$/g, ''));
+          if (['=', 'is', 'equal', 'equals', '!='].includes(op)) {
+            predicates.push(row => (literal(row[index]) === value) !== (op === '!='));
+          } else {
+            const target = numeric(value);
+            if (target === null) return fail('This comparison needs a numeric threshold.');
+            predicates.push(row => {
+              const n = numeric(row[index]);
+              if (n === null) return false;
+              if (op === '>=') return n >= target;
+              if (op === '<=') return n <= target;
+              return op === '>' || op === 'above' ? n > target : n < target;
+            });
+          }
+          applied.push(headers[index]);
+          continue;
+        }
+        // Match categorical phrases against complete cell values, locally only.
+        const words = literal(part).replace(/\s+(?:orders?|tickets?|items?|records?|rows?|transactions?|entries|sales)$/,'').split(/\s+/);
+        while (words.length) {
+          let match;
+          for (let size = words.length; size > 0; size--) {
+            const value = words.slice(0, size).join(' ');
+            const hits = headers.map((_, i) => i).filter(i => rows.some(row => literal(row[i]) === value));
+            if (hits.length > 1) return fail('This value occurs in several columns. Specify the column.');
+            if (hits.length === 1) {
+              match = row => literal(row[hits[0]]) === value;
+              applied.push(headers[hits[0]]);
+              words.splice(0, size);
+              break;
+            }
+          }
+          if (!match) return fail('Could not resolve every filter. Specify column = value.');
+          predicates.push(match);
+        }
+      }
+      rows = rows.filter(row => any ? predicates.some(test => test(row)) : predicates.every(test => test(row)));
+      if (!rows.length) return fail('No rows matched the requested filters.');
+    }
+    const product = query.match(formula);
+    if (product) {
+      const left = column(product[1]), right = column(product[2]);
+      const group = query.slice(0, product.index).match(/\b(?:by|per)\s+(.+)$/i);
+      if (!group || left < 0 || right < 0) return fail('Specify a grouping column and two numeric columns to multiply.');
+      const name = headers[left] + ' times ' + headers[right];
+      if (headers.some(h => compact(h) === compact(name))) return fail('The calculated name conflicts with an existing column.');
+      headers.push(name);
+      for (const row of rows) {
+        const a = numeric(row[left]), b = numeric(row[right]);
+        if (a === null || b === null || !Number.isFinite(a*b)) return fail('Both factors must contain finite numbers.');
+        row.push(a*b);
+      }
+      query = 'Sum ' + name + ' by ' + group[1];
+    }
+    const result = aggregate([headers, ...rows], query);
+    if (result.success && applied.length) {
+      result.message += ' Filtered on ' + applied.join(', ') + ' (' + rows.length + ' matching rows).';
+    }
+    return result;
+  }
+
+  window.executeSecureExcelQuery=async function(optionsJson){try{const options=typeof optionsJson==='string'?JSON.parse(optionsJson):optionsJson,query=String(options&&options.query||'').trim(),normalized=normalize(query),rows=options&&Array.isArray(options.rows)?options.rows:[],existingGroupedCount=/\b(?:count|how many|number of)\b/.test(normalized)&&/\b(?:each|per|by|group(?:ed)?\s+by)\b/.test(normalized);if(looksLikeFilteredCount(query))return JSON.stringify(filteredCount(rows,query));if(existingGroupedCount && !/\b(?:for|where|with)\b/.test(normalized))return previousExecute(optionsJson);if(looksLikeAggregation(query))return JSON.stringify(conditionalAggregate(rows,query));return previousExecute(optionsJson);}catch(error){return JSON.stringify({success:false,route:'operation',error:`Local Excel operation failed: ${error}`,local_secure:true,source_mutated:false});}};
 })();
