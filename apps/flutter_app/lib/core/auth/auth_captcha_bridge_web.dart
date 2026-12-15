@@ -31,7 +31,7 @@ String _safeCode(Object? value) {
     'provider_unavailable', 'script_load_failed', 'render_failed',
     'dialog_unavailable', 'challenge_timeout', 'challenge_expired',
     'interactive_timeout', 'challenge_slow', 'unsupported_browser',
-    'invalid_token', 'cancelled', 'bridge_failure',
+    'invalid_token', 'token_too_long', 'cancelled', 'bridge_failure',
   };
   return internalCodes.contains(value) ? value : 'provider_unavailable';
 }
@@ -78,7 +78,12 @@ Future<String> requestAuthCaptcha(String siteKey, String action) async {
       report('captcha_challenge_cancelled', 'cancelled', 'cancelled');
       return '';
     }
-    if (token.trim().isNotEmpty && token.length <= 2048) {
+    // The provider callback bounds the raw proof. Google also adds a routing tag.
+    final maxLength = 16384 +
+        (action == 'google_sign_in' && token.startsWith('hcaptcha:')
+            ? 'hcaptcha:'.length
+            : 0);
+    if (token.trim().isNotEmpty && token.length <= maxLength) {
       report('captcha_challenge_completed', 'success');
       return token;
     }
@@ -102,6 +107,8 @@ Future<String> requestAuthCaptcha(String siteKey, String action) async {
     'interactive_timeout' => throw CaptchaTimeout(
         code.startsWith('110') ? code : _safeCode(outcome is Map ? outcome['lastProviderCode'] : null),
       ),
+    'invalid_token' || 'token_too_long' =>
+      'CAPTCHA returned an invalid response. Please start a new verification.',
     'unsupported_browser' =>
       'CAPTCHA is not supported in this browser. Try an updated browser.',
     _ => 'CAPTCHA could not be completed. Please try again.',
