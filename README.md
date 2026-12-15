@@ -12,6 +12,17 @@ The product aims to make that workflow more direct:
 
 The current architecture uses a **Flutter frontend** and a **Python/FastAPI analytics backend**, with privacy controls designed so workbook values and business identifiers do not need to leave the local execution environment.
 
+## NVIDIA NIM inference
+
+Set `NVIDIA_API_KEY` only on the backend. The default model is
+`nvidia/nemotron-3.5-lightning-30b-a3b` at `https://integrate.api.nvidia.com/v1`.
+Google ADK manages agent sessions. NVIDIA handles model inference.
+Smart queries use the structured query router and existing local execution
+engines. The previous CSV proxy setting is no longer used. Local rules,
+authorization and metadata privacy checks still apply. The optional Detail
+Analysis chat planner requires both `DETAIL_ANALYSIS_CHAT_NIM_ENABLED` and
+`DETAIL_ANALYSIS_ALLOW_METADATA_AI` to be true.
+
 ## Product Goals
 
 - Let users work with Excel data through natural-language requests.

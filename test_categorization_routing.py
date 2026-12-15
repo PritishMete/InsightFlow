@@ -77,16 +77,16 @@ def test_sentiment_requires_explicit_intent():
     assert _detect_sentiment_intent("Show the review text.", columns) is None
 
 
-def test_gemini_mapping_is_applied_and_not_overwritten(monkeypatch):
+def test_nim_mapping_is_applied_and_not_overwritten(monkeypatch):
     monkeypatch.setattr(ca, "strict_enabled", lambda: False)
 
     async def fake_ask(user_request, source_column, values, categories, unmatched):
-        mapping = {v: f"Gemini::{i}" for i, v in enumerate(values, start=1)}
+        mapping = {v: f"NIM::{i}" for i, v in enumerate(values, start=1)}
         return {
             "categories": sorted(set(mapping.values())),
             "unmatchedLabel": unmatched,
             "mapping": mapping,
-            "explanation": "fake gemini mapping",
+            "explanation": "fake nim mapping",
         }
 
     monkeypatch.setattr(ca, "_ask_agent", fake_ask)
@@ -97,9 +97,9 @@ def test_gemini_mapping_is_applied_and_not_overwritten(monkeypatch):
 
     out, meta = asyncio.run(run())
     assert meta["execution"]["ai_used"] is True
-    assert meta["execution"]["gemini_mapping_used"] is True
+    assert meta["execution"]["nim_mapping_used"] is True
     assert meta["execution"]["fallback_used"] is False
-    assert out["Signal"].tolist() == ["Gemini::1", "Gemini::2", "Gemini::3"]
+    assert out["Signal"].tolist() == ["NIM::1", "NIM::2", "NIM::3"]
     _assert_no_category_suffix(list(out.columns))
 
 
@@ -112,7 +112,7 @@ def test_categorize_all_columns_preserves_protected_columns_and_currency_unchang
             "categories": sorted(set(mapping.values())),
             "unmatchedLabel": unmatched,
             "mapping": mapping,
-            "explanation": "fake gemini mapping",
+            "explanation": "fake nim mapping",
         }
 
     monkeypatch.setattr(ca, "_ask_agent", fake_ask)
@@ -158,7 +158,7 @@ def test_bool_and_gender_variants_normalize_without_low_medium_high(monkeypatch)
             "categories": sorted(set(mapping.values())),
             "unmatchedLabel": unmatched,
             "mapping": mapping,
-            "explanation": "fake gemini mapping",
+            "explanation": "fake nim mapping",
         }
 
     monkeypatch.setattr(ca, "_ask_agent", fake_ask)
@@ -184,7 +184,7 @@ def test_bool_and_gender_variants_normalize_without_low_medium_high(monkeypatch)
 
 def test_country_typo_fallback_is_high_confidence_without_numeric_binning(monkeypatch):
     async def fail(*args, **kwargs):
-        raise RuntimeError("gemini unavailable")
+        raise RuntimeError("nim unavailable")
 
     monkeypatch.setattr(ca, "_ask_agent", fail)
     df = pd.DataFrame({"Country": ["India", "india", "Idnia", "Uae", "Arab"]})
@@ -207,9 +207,9 @@ def test_country_typo_fallback_is_high_confidence_without_numeric_binning(monkey
     assert "High" not in out["Country"].tolist()
 
 
-def test_semantic_aliases_are_preserved_when_gemini_fails(monkeypatch):
+def test_semantic_aliases_are_preserved_when_nim_fails(monkeypatch):
     async def fail(*args, **kwargs):
-        raise RuntimeError("gemini unavailable")
+        raise RuntimeError("nim unavailable")
 
     monkeypatch.setattr(ca, "_ask_agent", fail)
     df = pd.DataFrame({
@@ -239,7 +239,7 @@ def test_semantic_aliases_are_preserved_when_gemini_fails(monkeypatch):
 
 def test_numeric_measurements_remain_unchanged_under_generic_categorization(monkeypatch):
     async def fake_ask(*args, **kwargs):
-        raise AssertionError("Gemini should not be called for protected numeric columns")
+        raise AssertionError("NIM should not be called for protected numeric columns")
 
     monkeypatch.setattr(ca, "_ask_agent", fake_ask)
     df = pd.DataFrame({
@@ -325,7 +325,7 @@ def test_backend_route_accepts_minimal_samples_payload(monkeypatch):
             "categories": sorted(set(mapping.values())),
             "unmatchedLabel": unmatched,
             "mapping": mapping,
-            "explanation": "fake gemini mapping",
+            "explanation": "fake nim mapping",
         }
 
     monkeypatch.setattr(ca, "_ask_agent", fake_ask)

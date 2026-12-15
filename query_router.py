@@ -44,7 +44,7 @@ try:
     from google.adk.sessions import InMemorySessionService
     from google.genai import types
 except Exception:  # pragma: no cover - import fallback for local tests
-    class _UnavailableGemini:
+    class _UnavailableNIM:
         def __init__(self, *args, **kwargs):
             raise RuntimeError("google.adk is unavailable in this environment.")
 
@@ -61,8 +61,8 @@ except Exception:  # pragma: no cover - import fallback for local tests
             def __init__(self, *args, **kwargs):
                 self.text = kwargs.get("text", "")
 
-    LlmAgent = _UnavailableGemini
-    Runner = _UnavailableGemini
+    LlmAgent = _UnavailableNIM
+    Runner = _UnavailableNIM
     InMemorySessionService = _UnavailableSessionService
     types = _TypesNamespace()
 
@@ -75,7 +75,7 @@ from privacy_context import strict_enabled, safe_columns, sanitize_user_text, re
 from learning_bridge import build_safe_query_abstraction, get_learning_bridge
 
 logger = logging.getLogger(__name__)
-GEMINI_CALL_COUNT = 0
+NIM_CALL_COUNT = 0
 
 
 def _operation_error_response(message: str, *, error_type: str = "INTERNAL_ERROR", confidence: float = 0.0, **extra) -> dict:
@@ -117,8 +117,8 @@ def _empty_learning_debug() -> dict[str, Any]:
         "learner_template_id": None,
         "learner_accepted": False,
         "learner_rejection_reason": None,
-        "gemini_called": False,
-        "gemini_call_count": GEMINI_CALL_COUNT,
+        "nim_called": False,
+        "nim_call_count": NIM_CALL_COUNT,
         "final_plan_source": None,
         "experience_sent": False,
         "experience_accepted": None,
@@ -157,7 +157,7 @@ async def _try_learning_plan(
     abstraction=None,
     learning_debug: dict[str, Any] | None = None,
 ) -> dict | None:
-    """Try the privacy-safe learner before Gemini.
+    """Try the privacy-safe learner before NIM.
 
     The learner only sees aliased columns and sanitized text. If it returns a
     confident SQL plan, we remap the aliases back to the live dataframe and
@@ -198,8 +198,8 @@ async def _try_learning_plan(
             {
                 "learner_accepted": True,
                 "final_plan_source": learning_plan.plan_source,
-                "gemini_called": False,
-                "gemini_call_count": GEMINI_CALL_COUNT,
+                "nim_called": False,
+                "nim_call_count": NIM_CALL_COUNT,
                 "critic_passed": critic_passed if isinstance(critic_passed, bool) else True,
                 "result_validation_passed": True,
                 "plan_completeness_passed": True,
@@ -214,7 +214,7 @@ async def _try_learning_plan(
             success=True,
             route="sql",
             confidence=learning_plan.confidence,
-            message="Reused a learned plan template before Gemini.",
+            message="Reused a learned plan template before NIM.",
             plan=learned_plan,
             sql=sql,
             result=result,
@@ -230,8 +230,8 @@ async def _try_learning_plan(
                     "learner_plan_returned": True,
                     "learner_accepted": True,
                     "learner_rejection_reason": None,
-                    "gemini_called": False,
-                    "gemini_call_count": GEMINI_CALL_COUNT,
+                    "nim_called": False,
+                    "nim_call_count": NIM_CALL_COUNT,
                     "final_plan_source": learning_plan.plan_source,
                     "critic_passed": learning_debug["critic_passed"],
                     "result_validation_passed": True,
@@ -254,17 +254,17 @@ async def _try_learning_plan(
         logger.info("[query_router] learned plan could not be executed safely: %s", e)
     except Exception:
         learning_debug["learner_rejection_reason"] = "bridge_failed"
-        logger.exception("[query_router] learner bridge failed; falling back to Gemini")
+        logger.exception("[query_router] learner bridge failed; falling back to NIM")
     return None
 
 # Single shared engine instance — stateless, see common/transformations/
 # transformation_engine.py. The fast-path below routes ANY transformation
 # request (range binning, rename, drop, fill missing, dedupe, merge/split
 # columns, type conversion, date features, ...) through it, deterministically
-# and without an LLM call, before falling back to the Gemini router.
+# and without an LLM call, before falling back to the NIM router.
 _transformation_engine = TransformationEngine()
 
-MODEL = os.getenv("QUERY_ROUTER_MODEL", "gemini-2.5-flash")
+from common.nvidia_nim import agent_model
 
 # Name the uploaded dataframe is registered under inside DuckDB.
 TABLE_NAME = "data"
@@ -778,7 +778,7 @@ def _detect_sentiment_intent(user_text: str, available_columns: list[str]) -> di
 async def _run_router_agent(user_text: str, available_columns: list, df: pd.DataFrame | None = None) -> dict:
     agent = LlmAgent(
         name="query_router_agent",
-        model=MODEL,
+        model=agent_model(),
         instruction=ROUTER_SYSTEM_INSTRUCTION,
         description="Routes a request to SQL or a spreadsheet operation, planning the SQL structurally.",
     )
@@ -807,8 +807,6 @@ async def _run_router_agent(user_text: str, available_columns: list, df: pd.Data
                 if getattr(part, "text", None):
                     final_text = part.text
 
-    print(f"[query_router] raw model output: {final_text!r}")
-
     if not final_text:
         return {"route": "operation", "plan": None, "confidence": 0.0,
                 "message": "No response from the router agent."}
@@ -817,8 +815,8 @@ async def _run_router_agent(user_text: str, available_columns: list, df: pd.Data
         cleaned = _extract_json(final_text)
         parsed = json.loads(cleaned)
         return remap_plan(remap_plan(parsed, reverse_cols), reverse_values) if strict_enabled() else parsed
-    except json.JSONDecodeError as e:
-        print(f"[query_router] JSON parse failed: {e}. Cleaned text was: {cleaned!r}")
+    except json.JSONDecodeError:
+        logger.warning("NIM planner returned invalid JSON")
         return {"route": "operation", "plan": None, "confidence": 0.0,
                 "message": "Could not parse the router's response as JSON."}
 
@@ -950,7 +948,7 @@ async def handle_smart_query(
     df: pd.DataFrame,
     available_sheets: list | None = None,
 ) -> dict:
-    global GEMINI_CALL_COUNT
+    global NIM_CALL_COUNT
     """Decides SQL vs spreadsheet-operation for a natural-language request.
     For "sql", the LLM only produces a structured plan; build_sql_from_plan
     (pure Python, no LLM) turns that into the actual query against whichever
@@ -994,7 +992,7 @@ async def handle_smart_query(
                 result=result,
             ), learning_debug))
         # A show/filter request that contained an entity-like phrase but no
-        # actual match must not fall through to Gemini and invent a column.
+        # actual match must not fall through to NIM and invent a column.
         if entity_message and _entity_filter_intent(user_text):
             learning_debug["final_plan_source"] = "local_entity_filter"
             return to_json_safe(_attach_learning_metadata(smart_query_envelope(
@@ -1020,7 +1018,7 @@ async def handle_smart_query(
     # common/transformations/). Checked BEFORE the LLM router so requests
     # like "create salary bands", "group age into 0-18,...,60+", "rename
     # Sales to Revenue", "remove duplicate rows", etc. never round-trip
-    # through Gemini and never get misclassified as a generic SQL ask.
+    # through NIM and never get misclassified as a generic SQL ask.
     #
     # HARDENING: this was the one call in this whole function with no
     # try/except — every other branch below (the LLM router, SQL execution,
@@ -1108,7 +1106,7 @@ async def handle_smart_query(
         )
     # else: nothing was confidently detected at all — continue with the
     # deterministic sentiment capability before invoking the general router.
-    # This is intentionally before Gemini so a router outage cannot break
+    # This is intentionally before NIM so a router outage cannot break
     # sentiment analysis.
     sentiment_decision = _detect_sentiment_intent(user_text, available_columns)
     if sentiment_decision is not None:
@@ -1168,7 +1166,7 @@ async def handle_smart_query(
         try:
             sql = build_sql_from_plan(plan, available_columns)
         except PlanError as e:
-            learning_debug["final_plan_source"] = str(decision.get("plan_source") or "gemini")
+            learning_debug["final_plan_source"] = str(decision.get("plan_source") or "nim")
             return to_json_safe(_attach_learning_metadata(smart_query_envelope(
                 success=False,
                 route="sql",
@@ -1181,7 +1179,7 @@ async def handle_smart_query(
             result = _execute_sql(sql, df)
         except Exception as e:
             logger.exception("[query_router] Exception during SQL execution")
-            learning_debug["final_plan_source"] = str(decision.get("plan_source") or "gemini")
+            learning_debug["final_plan_source"] = str(decision.get("plan_source") or "nim")
             return to_json_safe(_attach_learning_metadata(smart_query_envelope(
                 success=False,
                 route="sql",
@@ -1191,7 +1189,7 @@ async def handle_smart_query(
                 sql=sql,
                 errors=[{"error_type": "SQL_EXECUTION_FAILED", "message": str(e)}],
             ), learning_debug))
-        learning_debug["final_plan_source"] = str(decision.get("plan_source") or "gemini")
+        learning_debug["final_plan_source"] = str(decision.get("plan_source") or "nim")
         return to_json_safe(_attach_learning_metadata(smart_query_envelope(
             success=True,
             route="sql",
@@ -1204,13 +1202,13 @@ async def handle_smart_query(
 
     # route == "operation" (also the default fallback for anything unexpected)
     try:
-        learning_debug["gemini_called"] = True
-        GEMINI_CALL_COUNT += 1
-        learning_debug["gemini_call_count"] = GEMINI_CALL_COUNT
+        learning_debug["nim_called"] = True
+        NIM_CALL_COUNT += 1
+        learning_debug["nim_call_count"] = NIM_CALL_COUNT
         op_result = await parse_agentic_command(user_text, available_columns, available_sheets)
     except Exception as e:
         logger.exception("[query_router] Exception during operation parsing")
-        learning_debug["final_plan_source"] = "gemini"
+        learning_debug["final_plan_source"] = "nim"
         return to_json_safe(_attach_learning_metadata(smart_query_envelope(
             success=False,
             route="operation",
@@ -1220,7 +1218,7 @@ async def handle_smart_query(
             errors=[{"error_type": "OPERATION_PARSE_FAILED", "message": str(e)}],
         ), learning_debug))
 
-    learning_debug["final_plan_source"] = str(decision.get("plan_source") or "gemini")
+    learning_debug["final_plan_source"] = str(decision.get("plan_source") or "nim")
     return to_json_safe(_attach_learning_metadata(smart_query_envelope(
         success=True,
         route="operation",

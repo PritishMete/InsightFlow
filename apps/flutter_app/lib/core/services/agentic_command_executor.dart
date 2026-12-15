@@ -512,6 +512,7 @@ Map<String, dynamic>? _buildLocalPivotPlan(
   };
 }
 Future<Map<String, dynamic>> parseAgenticCommand({
+  Future<Map<String, String>> Function()? requestHeaders,
   required String userText,
   required List<String> availableColumns,
   required List<String> availableSheets,
@@ -592,7 +593,10 @@ Future<Map<String, dynamic>> parseAgenticCommand({
     final res = await http
         .post(
       Uri.parse("$_agenticBackendUrl/agentic_command"),
-      headers: {"Content-Type": "application/json"},
+      headers: {
+        "Content-Type": "application/json",
+        if (requestHeaders != null) ...await requestHeaders(),
+      },
       body: jsonEncode({
         "text": userText,
         "available_columns": availableColumns,
@@ -602,7 +606,7 @@ Future<Map<String, dynamic>> parseAgenticCommand({
         .timeout(const Duration(seconds: 30));
 
     final decoded = jsonDecode(res.body) as Map<String, dynamic>;
-    // Gemini remains the primary planner. If it is unavailable or cannot
+    // NVIDIA NIM remains the primary planner. If it is unavailable or cannot
     // classify a categorization request, fall back to a metadata-only local
     // plan rather than routing the request to /smart_query (which would need
     // dataset rows and is forbidden in secure-local mode).
@@ -617,8 +621,8 @@ Future<Map<String, dynamic>> parseAgenticCommand({
         "action": "categorize",
         "confidence": 0.99,
         "message": wantsInr
-            ? "Gemini was unavailable; using the secure local categorization fallback and converting monetary values to INR."
-            : "Gemini was unavailable; using the secure local categorization fallback.",
+            ? "NVIDIA NIM was unavailable; using the secure local categorization fallback and converting monetary values to INR."
+            : "NVIDIA NIM was unavailable; using the secure local categorization fallback.",
         "categorize": {
           "allColumns": wantsAllColumns,
           "sourceColumns": wantsAllColumns ? availableColumns : <String>[],
@@ -639,8 +643,8 @@ Future<Map<String, dynamic>> parseAgenticCommand({
         "action": "categorize",
         "confidence": 0.99,
         "message": wantsInr
-            ? "Gemini could not be reached; secure local categorization and INR conversion are being used."
-            : "Gemini could not be reached; secure local categorization is being used.",
+            ? "NVIDIA NIM could not be reached; secure local categorization and INR conversion are being used."
+            : "NVIDIA NIM could not be reached; secure local categorization is being used.",
         "categorize": {
           "allColumns": wantsAllColumns,
           "sourceColumns": wantsAllColumns ? availableColumns : <String>[],
@@ -657,11 +661,12 @@ Future<Map<String, dynamic>> parseAgenticCommand({
 }
 
 Future<Map<String, dynamic>> parseAgenticFilterPlan({
+  Future<Map<String, String>> Function()? requestHeaders,
   required String userText,
   required List<String> availableColumns,
 }) async {
-  // Gemini is the PRIMARY natural-language filter planner. Even in secure-local
-  // mode we deliberately call the metadata-only Gemini endpoint first so phrases
+  // NVIDIA NIM is the PRIMARY natural-language filter planner. Even in secure-local
+  // mode we deliberately call the metadata-only NVIDIA NIM endpoint first so phrases
   // such as "delivery and table booking above 3.5 rating" are interpreted
   // semantically instead of being truncated by a partial local regex match.
   // Only the query + column names are sent; workbook rows never leave the device.
@@ -673,7 +678,10 @@ Future<Map<String, dynamic>> parseAgenticFilterPlan({
     final res = await http
         .post(
       Uri.parse("$_agenticBackendUrl/agentic_filter_plan"),
-      headers: {"Content-Type": "application/json"},
+      headers: {
+        "Content-Type": "application/json",
+        if (requestHeaders != null) ...await requestHeaders(),
+      },
       body: jsonEncode({
         "text": userText,
         "available_columns": availableColumns,
@@ -709,7 +717,7 @@ Future<Map<String, dynamic>> parseAgenticFilterIntent({required String redactedQ
   if (secureLocalOnly) {
     // This endpoint accepts only a redacted query and returns abstract intent;
     // it never receives workbook rows or schema. It is therefore safe to use
-    // as a Gemini planning fallback in secure-local mode.
+    // as a NVIDIA NIM planning fallback in secure-local mode.
   }
   try {
     OutboundPrivacyGuard.validateMetadataOnlyPayload({"text": redactedQuery});
@@ -776,7 +784,7 @@ Future<Map<String, dynamic>> executeAgenticCategorization({
             'localRows': phaseMatrix,
             'diagnostics': <String, dynamic>{
               'ai_used': false,
-              'gemini_attempted': false,
+              'nim_attempted': false,
               'privacy_mode': 'local_only',
               'raw_data_sent_to_ai': false,
               'values_sent_to_ai': 0,
@@ -826,7 +834,7 @@ Future<Map<String, dynamic>> executeAgenticCategorization({
               final metadata = operation["metadata"] is Map ? Map<String, dynamic>.from(operation["metadata"] as Map) : <String, dynamic>{};
               final diagnostics = <String, dynamic>{
                 'ai_used': true,
-                'gemini_attempted': true,
+                'nim_attempted': true,
                 'privacy_mode': 'secure_local_minimal_ai',
                 'values_sent_to_ai': columnSamples.values.fold<int>(0, (sum, values) => sum + values.length),
                 'columns_sent_to_ai': columnSamples.length,
@@ -834,7 +842,7 @@ Future<Map<String, dynamic>> executeAgenticCategorization({
                 'metadata_sent_to_ai': true,
                 'unique_values_sent_to_ai': true,
                 'local_fallback_used': false,
-                'categorization_engine': 'gemini_agentic',
+                'categorization_engine': 'nim_agentic',
                 'currency_engine': 'unused',
                 'currency_conversion_requested': false,
                 'sentiment_requested': lowerRequest.contains('sentiment') || lowerRequest.contains('satisfaction'),

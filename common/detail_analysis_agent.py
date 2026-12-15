@@ -1,4 +1,4 @@
-"""Gemini schema interpretation for multi-dataset detail analysis.
+"""NIM schema interpretation for multi-dataset detail analysis.
 
 Only structural metadata is sent to the agent. Deterministic profiling remains
 the source of truth for observed counts and validates every model reference.
@@ -10,7 +10,8 @@ import json
 import os
 from typing import Any
 
-from ai_analyst import MODEL, _json_safe, _run_single_agent, LlmAgent
+from common.nvidia_nim import agent_model
+from ai_analyst import _json_safe, _run_single_agent, LlmAgent
 from privacy_context import strict_enabled
 from common.detail_report import render_detail_report
 
@@ -135,7 +136,7 @@ def _valid_references(analysis: dict[str, Any], result: dict[str, Any]) -> bool:
 def _fallback_diagnostics(reason: str) -> dict[str, Any]:
     return {
         "ai_used": False,
-        "gemini_attempted": False,
+        "nim_attempted": False,
         "fallback_used": True,
         "agent": "deterministic schema profiler",
         "diagnostic": reason,
@@ -149,7 +150,7 @@ def _readable_report(result: dict[str, Any]) -> str:
         "======================",
         f"Datasets analyzed: {result['dataset_count']}",
         f"Analysis source: {result.get('source_platform', 'local')}",
-        f"Reasoning: {'Gemini interpretation' if result.get('diagnostics', {}).get('ai_used') else 'deterministic fallback'}",
+        f"Reasoning: {'NIM interpretation' if result.get('diagnostics', {}).get('ai_used') else 'deterministic fallback'}",
         "",
         "DATASET OVERVIEW",
         "-----------------",
@@ -187,10 +188,10 @@ def _readable_report(result: dict[str, Any]) -> str:
 
 
 async def enrich_detail_analysis(result: dict[str, Any]) -> dict[str, Any]:
-    """Ask Gemini to interpret the deterministic model, with safe fallback."""
-    enabled = os.getenv("DETAIL_ANALYSIS_GEMINI_ENABLED", "true").casefold() == "true"
+    """Ask NIM to interpret the deterministic model, with safe fallback."""
+    enabled = os.getenv("DETAIL_ANALYSIS_NIM_ENABLED", "true").casefold() == "true"
     if not enabled:
-        result["diagnostics"] = _fallback_diagnostics("Gemini detail-analysis interpretation is disabled by configuration.")
+        result["diagnostics"] = _fallback_diagnostics("NIM detail-analysis interpretation is disabled by configuration.")
         result["readable_report"] = _readable_report(result)
         result["readable_report_html"] = render_detail_report(result)
         return result
@@ -210,9 +211,9 @@ async def enrich_detail_analysis(result: dict[str, Any]) -> dict[str, Any]:
     )
     result["diagnostics"] = {
         "ai_used": False,
-        "gemini_attempted": False,
+        "nim_attempted": False,
         "fallback_used": True,
-        "agent": "Gemini detail schema agent",
+        "agent": "NIM detail schema agent",
         "values_sent_to_ai": False,
         "columns_sent_to_ai": sum(dataset["columns"] for dataset in result.get("datasets", [])),
     }
@@ -222,19 +223,19 @@ async def enrich_detail_analysis(result: dict[str, Any]) -> dict[str, Any]:
         result["readable_report_html"] = render_detail_report(result)
         return result
     try:
-        result["diagnostics"]["gemini_attempted"] = True
-        agent = LlmAgent(name="detail_schema_agent", model=MODEL, instruction="Return strict JSON only.", description="Interprets a metadata-only dataset model.")
+        result["diagnostics"]["nim_attempted"] = True
+        agent = LlmAgent(name="detail_schema_agent", model=agent_model(), instruction="Return strict JSON only.", description="Interprets a metadata-only dataset model.")
         raw = await _run_single_agent(agent, "detail_analysis_schema_app", prompt)
         analysis = _extract_json(raw)
         if analysis is None:
-            raise ValueError("Gemini returned invalid JSON.")
+            raise ValueError("NIM returned invalid JSON.")
         analysis = _remap(analysis, aliases)
         if not _valid_references(analysis, result):
-            raise ValueError("Gemini returned a table or column reference not present in the supplied metadata.")
+            raise ValueError("NIM returned a table or column reference not present in the supplied metadata.")
         result["agent_analysis"] = analysis
-        result["diagnostics"].update({"ai_used": True, "fallback_used": False, "diagnostic": "Gemini interpreted the metadata-only model."})
+        result["diagnostics"].update({"ai_used": True, "fallback_used": False, "diagnostic": "NIM interpreted the metadata-only model."})
     except Exception as exc:
-        result["diagnostics"]["diagnostic"] = f"Gemini unavailable or rejected: {exc}"
+        result["diagnostics"]["diagnostic"] = f"NIM unavailable or rejected: {exc}"
     result["readable_report"] = _readable_report(result)
     result["readable_report_html"] = render_detail_report(result)
     return result

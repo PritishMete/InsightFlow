@@ -14,9 +14,8 @@ class SecureExcelConfig:
         "yes",
         "on",
     }
-    remote_ai_provider: str = os.getenv("SECURE_EXCEL_REMOTE_AI_PROVIDER", "gemini")
+    remote_ai_provider: str = os.getenv("SECURE_EXCEL_REMOTE_AI_PROVIDER", "nim")
     max_preview_rows: int = int(os.getenv("SECURE_EXCEL_MAX_PREVIEW_ROWS", "25"))
 
 
 CONFIG = SecureExcelConfig()
-
