@@ -701,7 +701,7 @@ def _repair_explicit_filter_criteria(user_text: str, plan: dict, columns: list[s
 
     if filters:
         plan["filters"] = filters
-        plan["logic"] = "AND"
+        plan.setdefault("logic", "AND")
         if plan.get("planner") == "nim":
             plan["planner"] = "nim_validated"
     return plan
@@ -799,7 +799,14 @@ async def parse_filter_plan(user_text: str, available_columns: list[str] | None 
         if op == "between":
             item["value2"] = f.get("value2")
         clean.append(item)
-    plan = {"intent": "filter", "logic": "AND", "filters": clean, "planner": "nim"}
+    logic = str(parsed.get("logic", "AND")).upper()
+    if logic not in {"AND", "OR"}:
+        raise ValueError("Unsupported filter logic")
+    if re.search(r"\bor\b", user_text, re.I):
+        if len(clean) < 2 or re.search(r"\band\b", user_text, re.I):
+            raise ValueError("Please separate mixed or incomplete filter conditions.")
+        logic = "OR"
+    plan = {"intent": "filter", "logic": logic, "filters": clean, "planner": "nim"}
     if strict:
         plan = remap_plan(plan, reverse_cols)
     return _repair_explicit_filter_criteria(user_text, plan, columns)

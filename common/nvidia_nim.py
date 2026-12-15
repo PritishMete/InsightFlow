@@ -1,6 +1,7 @@
 """NVIDIA NIM transport. ADK handles sessions and instructions only."""
 import logging
 import os
+import time
 
 import httpx
 
@@ -10,6 +11,12 @@ DEFAULT_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b"
 
 
 async def complete(prompt, *, system="", model=None):
+    text, _ = await _completion(prompt, system=system, model=model)
+    return text
+
+
+async def _completion(prompt, *, system, model):
+    started = time.monotonic()
     key = os.getenv("NVIDIA_API_KEY", "").strip()
     if not key:
         raise RuntimeError("NVIDIA_API_KEY is required for NIM inference")
@@ -28,7 +35,8 @@ async def complete(prompt, *, system="", model=None):
                       "max_tokens": 4096, "chat_template_kwargs": {"enable_thinking": False}},
             )
             response.raise_for_status()
-        choice = response.json()["choices"][0]
+        payload = response.json()
+        choice = payload["choices"][0]
         answer = choice["message"]["content"]
         if not isinstance(answer, str) or not answer.strip() or choice.get("finish_reason") == "length":
             raise ValueError("Incomplete model output")
@@ -36,8 +44,13 @@ async def complete(prompt, *, system="", model=None):
         status = getattr(getattr(exc, "response", None), "status_code", None)
         logger.warning("NIM inference failed status=%s type=%s", status, type(exc).__name__)
         raise RuntimeError("NVIDIA NIM inference failed") from None
-    logger.info("NIM inference completed model=%s", model)
-    return answer.strip()
+    usage = payload.get("usage")
+    counts = {key: value for key, value in (usage.items() if isinstance(usage, dict) else ())
+              if key in {"prompt_tokens", "completion_tokens", "total_tokens"}
+              and type(value) is int and value >= 0}
+    logger.info("NIM inference completed model=%s latency_ms=%d usage=%s",
+                model, (time.monotonic() - started) * 1000, counts)
+    return answer.strip(), counts
 
 
 def agent_model():
@@ -54,7 +67,13 @@ def agent_model():
             prompt = "\n".join(
                 p.text for content in llm_request.contents for p in content.parts if p.text
             )
-            text = await complete(prompt, system=system, model=self.model)
-            yield LlmResponse(content=types.Content(role="model", parts=[types.Part(text=text)]))
+            text, counts = await _completion(prompt, system=system, model=self.model)
+            usage = types.GenerateContentResponseUsageMetadata(
+                prompt_token_count=counts.get("prompt_tokens"),
+                candidates_token_count=counts.get("completion_tokens"),
+                total_token_count=counts.get("total_tokens"),
+            ) if counts else None
+            yield LlmResponse(content=types.Content(role="model", parts=[types.Part(text=text)]),
+                              usage_metadata=usage)
 
     return NimModel(model=os.getenv("NVIDIA_MODEL") or DEFAULT_MODEL)

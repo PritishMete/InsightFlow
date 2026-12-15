@@ -132,9 +132,10 @@ class ChatConsole extends StatelessWidget {
     }
     return ListView.builder(
       padding: const EdgeInsets.all(12),
+      reverse: true,
       itemCount: state.chatHistory.length,
       itemBuilder: (context, idx) {
-        final msg = state.chatHistory[idx];
+        final msg = state.chatHistory[state.chatHistory.length - 1 - idx];
         return _ChatBubble(
           text: (msg['text'] ?? '').toString(),
           isUser: msg['sender'] == 'user',
