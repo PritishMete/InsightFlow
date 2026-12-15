@@ -84,7 +84,7 @@ Future<void> verifyGoogleCaptchaToken({
 
 abstract final class InsightFlowAuthCaptcha {
   static const enabled = bool.fromEnvironment('INSIGHTFLOW_CAPTCHA_ENABLED');
-  static const siteKey = String.fromEnvironment('INSIGHTFLOW_TURNSTILE_SITE_KEY');
+  static const siteKey = String.fromEnvironment('INSIGHTFLOW_HCAPTCHA_SITE_KEY');
 
   /// Load the public script without creating a challenge or blocking login.
   static void prewarm() {
@@ -113,7 +113,7 @@ abstract final class InsightFlowAuthCaptcha {
             category: 'captcha',
             status: status,
             stage: 'captcha_server_verification',
-            component: 'render_backend',
+            component: 'lambda_backend',
             operation: 'google_sign_in',
             code: code,
             correlation: correlation,

@@ -70,22 +70,24 @@ function login() {
   const update = () => { button.disabled = busy || !token; };
   const invalidate = message => { token = ''; status.textContent = message; update(); };
   const mount = () => {
-    if (!form.isConnected) return;
+    if (!form.isConnected || widget !== undefined) return;
     try {
-      widget = globalThis.turnstile.render('#captcha', {
-        sitekey: '0x4AAAAAAGeFPeo7u0vrD38f', theme: 'dark', size: 'flexible', action: 'admin_sign_in',
+      status.textContent = 'Complete the hCaptcha verification to sign in.';
+      widget = globalThis.hcaptcha.render(document.getElementById('captcha'), {
+        sitekey: '0b74c4de-2000-4ee4-8baa-130882d49c42', theme: 'dark',
+        size: document.getElementById('captcha').clientWidth < 310 ? 'compact' : 'normal',
         callback: value => { token = value; status.textContent = 'Security verification complete.'; update(); },
         'expired-callback': () => invalidate('Security verification expired. Complete it again.'),
         'error-callback': () => invalidate('Security verification unavailable. Reload to retry.'),
-        'timeout-callback': () => invalidate('Security verification timed out. Complete it again.')
+        'chalexpired-callback': () => invalidate('Security verification timed out. Complete it again.')
       });
     } catch { invalidate('Security verification unavailable. Reload to retry.'); }
   };
-  if (globalThis.turnstile) mount();
+  if (globalThis.hcaptcha) mount();
   else {
     const script = document.createElement('script');
-    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-    script.onload = mount;
+    globalThis.insightFlowAdminCaptchaReady = mount;
+    script.src = 'https://js.hcaptcha.com/1/api.js?render=explicit&recaptchacompat=off&onload=insightFlowAdminCaptchaReady';
     script.onerror = () => invalidate('Security verification unavailable. Reload to retry.');
     document.head.append(script);
   }
@@ -104,14 +106,14 @@ function login() {
       if (!response.ok) throw Error('Sign in failed. Check your credentials and security verification.');
       saveSession(await response.json());
       resetNavigation();
-      if (widget !== undefined) globalThis.turnstile.remove(widget);
+      if (widget !== undefined) globalThis.hcaptcha.remove(widget);
       dashboard();
     } catch { error.textContent = 'Sign in failed. Check your credentials and try again.'; }
     finally {
       busy = false;
       if (form.isConnected) {
         invalidate('Complete security verification again.');
-        if (widget !== undefined) globalThis.turnstile.reset(widget);
+        if (widget !== undefined) globalThis.hcaptcha.reset(widget);
       }
     }
   };
