@@ -91,3 +91,19 @@ def test_admin_hcaptcha_and_theme_contract():
         assert "https://*.hcaptcha.com" in policy
     assert "label{color:#fff" in css
     assert "input::placeholder" in css
+
+
+def test_admin_verification_warmup_only_connects_before_submit():
+    html = (ROOT / "src" / "index.html").read_text()
+    source = (ROOT / "src" / "app.js").read_text()
+    assert '<link rel="preconnect" href="https://js.hcaptcha.com">' in html
+    assert html.index('rel="modulepreload"') < html.index('src="app.js"')
+    assert "'open-callback': prepareVerifier" in source
+    warmup = source.split("const prepareVerifier =", 1)[1].split("const invalidate =", 1)[0]
+    assert "new URL(supabaseUrl)" in warmup
+    assert "url.protocol !== 'https:'" in warmup
+    assert "link.rel = 'preconnect'" in warmup
+    assert "link.href = url.origin" in warmup
+    assert "fetch(" not in warmup
+    assert "token" not in warmup
+    assert "FormData" not in warmup
