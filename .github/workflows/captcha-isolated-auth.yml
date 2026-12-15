@@ -44,16 +44,23 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          # Cloudflare's public dummy secret format, not production credentials.
+          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_REF
+          # Official test fixtures, restricted to the disposable stack below.
+          # https://docs.hcaptcha.com/#integration-testing-test-keys
           # https://developers.cloudflare.com/turnstile/troubleshooting/testing/
           case "$CAPTCHA_CASE" in
-            pass|confirm) test_prefix=1 ;;
-            reject) test_prefix=2 ;;
-            spent) test_prefix=3 ;;
+            pass|confirm)
+              provider=hcaptcha
+              secret="0x$(printf '%040d' 0)"
+              ;;
+            reject|spent)
+              provider=turnstile
+              test_prefix=2
+              if [ "$CAPTCHA_CASE" = spent ]; then test_prefix=3; fi
+              secret="${test_prefix}x$(printf '%031d' 0)AA"
+              ;;
             *) exit 2 ;;
           esac
-          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_REF
-          secret="${test_prefix}x$(printf '%031d' 0)AA"
           confirmations=false
           if [ "$CAPTCHA_CASE" = confirm ]; then confirmations=true; fi
           # Create a fresh, unlinked project outside the checkout. No app
@@ -85,7 +92,7 @@ jobs:
           max_frequency = "1s"
           [auth.captcha]
           enabled = true
-          provider = "turnstile"
+          provider = "$provider"
           secret = "$secret"
           EOF
           # Never echo or upload status/start logs containing disposable keys.
