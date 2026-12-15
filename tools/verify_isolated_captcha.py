@@ -1,4 +1,4 @@
-"""Exercise Supabase Auth with Cloudflare's official dummy verification.
+"""Exercise Supabase Auth with official CAPTCHA test credentials.
 
 Only a disposable loopback stack is supported. This is provider-contract
 testing, not a real managed widget, Google OAuth, or production acceptance.
@@ -115,7 +115,10 @@ def main():
     email = f"captcha-{secrets.token_hex(8)}@example.com"
     password = secrets.token_urlsafe(32)
     credentials = {"email": email, "password": password}
-    dummy = "XXXX.DUMMY.TOKEN.XXXX"
+    # Public fixtures from https://docs.hcaptcha.com/#integration-testing-test-keys
+    # Use Turnstile's deterministic failure fixtures for invalid and spent tokens.
+    dummy = ("10000000-aaaa-bbbb-cccc-000000000001" if mode in {"pass", "confirm"}
+             else "XXXX.DUMMY.TOKEN.XXXX")
     invalid = "invalid-provider-test-token"
     headers = {"apikey": key, "Content-Type": "application/json"}
     if len(key.split(".")) == 3:
@@ -179,8 +182,7 @@ def main():
         accept("confirmed login with verified dummy token", "/token?grant_type=password",
                credentials, dummy, session=True)
     else:
-        # The pass test secret accepts any nonempty token. Exercise invalid
-        # token rejection against the always-fail provider configuration.
+        # Exercise invalid token rejection against the always-fail fixture.
         if mode == "reject":
             deny("signup invalid token", "/signup", credentials, invalid)
             deny("password login invalid token", "/token?grant_type=password", credentials, invalid)
