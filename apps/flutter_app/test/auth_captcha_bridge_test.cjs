@@ -53,7 +53,7 @@ function setup({width = 1440, preload = true, renderThrows = false, synchronousT
     clearTimeout: id => timers.delete(id),
     hcaptcha: preload ? provider : undefined,
   };
-  vm.runInNewContext(source, { window, document, Promise, Error, Object });
+  vm.runInNewContext(source, { window, document, Promise, Error, Object, URL });
   return {
     request: window.InsightFlowAuthCaptcha.request,
     requestOutcome: window.InsightFlowAuthCaptcha.requestOutcome,
@@ -151,6 +151,45 @@ test("closing the puzzle or pressing Escape cancels Google without a provider ta
     close(env);
     assert.deepEqual(JSON.parse(await result), {token: ""});
     assert.equal(env.overlay().removed, true);
+  }
+});
+
+test("an open puzzle never logs a provider stall or reuses proof", async () => {
+  const env = setup();
+  const warnings = [];
+  const request = env.requestOutcome("configured-site-key", "password_sign_in",
+    code => warnings.push(code), "https://auth.example.org/ignored?test=1");
+  await flush();
+  assert.equal(env.scripts().length, 0);
+  const opened = env.options()["open-callback"];
+  opened();
+  opened();
+  assert.equal(env.scripts().length, 1);
+  const link = env.scripts()[0];
+  assert.equal(link.rel, "preconnect");
+  assert.equal(link.href, "https://auth.example.org");
+  assert.equal(link.crossOrigin, "anonymous");
+  env.expire(30000);
+  assert.deepEqual(warnings, []);
+  assert.equal(env.timers(), 1);
+  env.options().callback("fresh-proof");
+  assert.deepEqual(JSON.parse(await request), {token: "fresh-proof"});
+  assert.equal(link.removed, true);
+  opened();
+  assert.equal(env.scripts().length, 1);
+  assert.equal(env.timers(), 0);
+});
+
+test("an invalid preconnect hint cannot bypass verification or the deadline", async () => {
+  for (const origin of ["http://invalid.example", "not a URL", "https://name@example.org"]) {
+    const env = setup();
+    const result = env.requestOutcome("configured-site-key", "google_sign_in", null, origin);
+    await flush();
+    env.options()["open-callback"]();
+    assert.equal(env.scripts().length, 0);
+    env.expire(180000);
+    assert.deepEqual(JSON.parse(await result), {error: "challenge_timeout"});
+    assert.equal(env.removed(), 1);
   }
 });
 
