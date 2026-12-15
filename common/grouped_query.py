@@ -144,7 +144,7 @@ def execute(df, columns, sql, conditions, suffix, message):
             sql += " WHERE " + predicate.parse()
             params = predicate.params
         sql += suffix
-        with duckdb.connect(":memory:") as con:
+        with duckdb.connect(":memory:", config={"threads": 2}) as con:
             con.register("data", df)
             result = con.execute(sql, params)
             names = [desc[0] for desc in result.description]

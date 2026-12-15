@@ -14,6 +14,8 @@ _asgi = Mangum(app, lifespan="auto")
 def handler(event, context):
     try:
         return _asgi(event, context)
-    finally:
-        # End all reuse here, including for failed requests.
+    except BaseException:
+        # Failed invocations discard idle sockets. Successful requests retain
+        # one connection, validated and age-limited by the engine on checkout.
         engine.pool.dispose()
+        raise

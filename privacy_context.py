@@ -69,6 +69,14 @@ def sanitize_user_text(text: str, columns: list[str] | None = None, df: pd.DataF
 
     source_columns = columns if columns is not None else (list(df.columns) if df is not None else [])
     _, forward, _ = safe_columns(source_columns)
+    # Natural-language plurals must retain their schema identity after redaction.
+    # Never replace a real, distinct column with another column's plural alias.
+    occupied = {name.casefold() for name in forward}
+    for name, alias in list(forward.items()):
+        if name.isalpha() and len(name) > 2 and not name.lower().endswith("s"):
+            plural = name[:-1] + "ies" if name.lower().endswith("y") and name[-2].lower() not in "aeiou" else name + "s"
+            if plural.casefold() not in occupied:
+                forward[plural] = alias
     return _replace_tokens(safe_text, forward)
 
 

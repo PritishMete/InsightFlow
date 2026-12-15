@@ -57,11 +57,12 @@ _connect_args = (
 
 _engine_pool_options = {}
 if os.environ.get("AWS_LAMBDA_FUNCTION_NAME") and DATABASE_URL.startswith("postgresql"):
-    # Reuse one idle connection only within the current Lambda invocation.
-    # lambda_handler closes it before freeze. Concurrent checkouts stay independent.
+    # Keep one warm connection; validate on every checkout after Lambda freeze.
+    # Recycle after a minute rather than reconnecting on every request.
     from sqlalchemy.engine import make_url
 
-    _engine_pool_options.update(pool_size=1, max_overflow=-1)
+    _engine_pool_options.update(pool_size=1, max_overflow=-1,
+                                pool_pre_ping=True, pool_recycle=60)
     if make_url(DATABASE_URL).get_dialect().driver == "psycopg":
         _connect_args["prepare_threshold"] = None
 elif not DATABASE_URL.startswith("sqlite"):
