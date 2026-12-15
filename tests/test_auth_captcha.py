@@ -59,6 +59,10 @@ def test_invalid_token_does_not_call_provider(client, monkeypatch):
     for body in (
         {"token": ""},
         {"token": "sensitive-challenge-" * 200},
+        {"token": "x" * 2049},
+        {"token": "hcaptcha:"},
+        {"token": "hcaptcha:   "},
+        {"token": "hcaptcha:" + "x" * 16385},
         {"token": {"secret": "unexpected-private-value"}},
         {"token": "short-token", "unexpected": "private-extra-field"},
     ):
@@ -92,3 +96,25 @@ def test_google_hcaptcha_fallback_binds_sitekey_and_hostname(client, monkeypatch
     assert client.post("/v1/authz/captcha/google", json=body).status_code == 204
     outcome["hostname"] = "another.example"
     assert client.post("/v1/authz/captcha/google", json=body).status_code == 403
+
+
+@pytest.mark.parametrize("size", [2049, 16384])
+def test_long_hcaptcha_requires_successful_provider_verification(client, monkeypatch, size):
+    monkeypatch.setenv("INSIGHTFLOW_HCAPTCHA_SECRET_KEY", "private-test-placeholder")
+    monkeypatch.setenv("INSIGHTFLOW_HCAPTCHA_SITE_KEY", "dedicated-google-sitekey")
+    proof = "a" * size
+    calls = []
+
+    def verify(secret, token, *, hcaptcha_sitekey):
+        assert token == proof
+        assert hcaptcha_sitekey == "dedicated-google-sitekey"
+        calls.append(len(token))
+        return {"success": len(calls) == 1, "hostname": "insightflow-3e8.pages.dev"}
+
+    monkeypatch.setattr(captcha, "_siteverify", verify)
+    body = {"token": "hcaptcha:" + proof}
+    assert client.post("/v1/authz/captcha/google", json=body).status_code == 204
+    rejected = client.post("/v1/authz/captcha/google", json=body)
+    assert rejected.status_code == 403
+    assert proof not in rejected.text
+    assert calls == [size, size]
