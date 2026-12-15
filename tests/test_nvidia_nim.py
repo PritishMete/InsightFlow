@@ -96,3 +96,27 @@ def test_local_planner_authorization(monkeypatch, endpoint):
     assert client.post(path, headers=headers, json={**data, "rows": [[1]]}).status_code == 400
     assert client.post(path, headers=headers, json={**data, "dataset_id": "other"}).status_code == 400
     assert client.post("/agentic_filter_plan", headers=headers, json=data).status_code == 403
+
+
+def test_nim_or_and_token_metadata(monkeypatch, caplog):
+    import command_agent
+    monkeypatch.setenv("NVIDIA_API_KEY", "synthetic-test")
+    monkeypatch.setattr(command_agent, "strict_enabled", lambda: True)
+
+    async def send(self, request, **kwargs):
+        plan = {"intent": "filter", "logic": "OR", "filters": [
+            {"column": "FIELD_01", "operator": "greater_than", "value": 850},
+            {"column": "FIELD_02", "operator": "equals", "value": 1},
+        ]}
+        return httpx.Response(200, request=request, json={
+            "choices": [{"message": {"content": json.dumps(plan)}}],
+            "usage": {"prompt_tokens": 17, "completion_tokens": 23, "total_tokens": 40},
+        })
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", send)
+    result = asyncio.run(command_agent.parse_filter_plan(
+        "Show rows where Revenue exceeds 850 or Units equal 1", ["Revenue", "Units"]))
+    assert result["logic"] == "OR"
+    assert len(result["filters"]) == 2
+    assert "latency_ms=" in caplog.text
+    assert "'total_tokens': 40" in caplog.text

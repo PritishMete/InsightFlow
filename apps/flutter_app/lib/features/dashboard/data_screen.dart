@@ -994,6 +994,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       final result = await pickAndParseFile();
       if (result == null) return;
       setState(() {
+        chatHistory.clear();
         uploadedFile = result;
         dataSourceMode = DataSourceMode.uploadedFile;
         analysisData = null;
@@ -1016,6 +1017,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
 
   void clearUploadedFile() {
     setState(() {
+      chatHistory.clear();
       uploadedFile = null;
       dataSourceMode = DataSourceMode.excel;
       analysisData = null;
@@ -1633,9 +1635,31 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
 
     if (detectedHeaders.isEmpty) return false;
 
-    final privacyContext = await _buildFilterPlannerPrivacyContext(text);
+    // An exact column comparison needs no model call or literal substitution.
+    final comparison = RegExp(
+      r'^.+?\s+where\s+(.+?)\s+(?:is\s+)?(less than|below|greater than|above|<|>)\s+(.+?)[?.]?$',
+    ).firstMatch(lower);
+    int header(String name) {
+      final hits = detectedHeaders.where((h) => h.trim().toLowerCase() == name);
+      return hits.length == 1 ? detectedHeaders.indexOf(hits.single) : -1;
+    }
+    final left = comparison == null ? -1 : header(comparison[1]!);
+    final right = comparison == null ? -1 : header(comparison[3]!);
+    final compareColumns = left >= 0 && right >= 0;
+    final privacyContext = compareColumns ? null : await _buildFilterPlannerPrivacyContext(text);
     Map<String, dynamic>? plan;
-    if (privacyContext != null) {
+    if (compareColumns) {
+      plan = {
+        'intent': 'filter',
+        'filters': [
+          {
+            'column': detectedHeaders[left],
+            'operator': const {'less than', 'below', '<'}.contains(comparison![2])
+                ? 'less_than' : 'greater_than',
+          },
+        ],
+      };
+    } else if (privacyContext != null) {
       final response = await parseAgenticFilterPlan(
         requestHeaders: _plannerHeaders,
         userText: privacyContext.sanitizedQuery,
@@ -1673,10 +1697,10 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
 
     if (plan['intent'] != 'filter') return false;
     final logic = (plan['logic']?.toString() ?? 'AND').toUpperCase();
-    if (logic != 'AND') {
-      return _reportLocalFilterFailure(
-        'This filter plan uses OR logic, which is not supported by the local Excel fast path yet.',
-      );
+    final wantsOr = RegExp(r'\bor\b').hasMatch(lower);
+    if (!const {'AND', 'OR'}.contains(logic) ||
+        (wantsOr && RegExp(r'\band\b').hasMatch(lower))) {
+      return _reportLocalFilterFailure('Please separate mixed filter conditions.');
     }
 
     final rawFilters = plan['filters'];
@@ -1719,6 +1743,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         'operator': operator,
         'value': filter['value'],
       };
+      if (compareColumns) step['compareColumn'] = detectedHeaders[right];
       if (operator == 'between') step['value2'] = filter['value2'];
       steps.add(step);
     }
@@ -1726,6 +1751,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     final result = await _runLocalFilterSteps(
       steps,
       _filterResultSheetNameFromQuery(text),
+      matchAny: wantsOr || logic == "OR",
     );
     if (!mounted) return true;
     setState(() {
@@ -3357,14 +3383,19 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           final resultRows = operation['rows'] is List
               ? List<dynamic>.from(operation['rows'])
               : <dynamic>[];
-          final tableText = _formatSqlResultAsText(columns, resultRows);
+          final tableText = _formatSqlResultAsText(
+            columns, resultRows,
+            roundAverage: operation['aggregation'] == 'average',
+          );
           String sheetNote = "";
           final chartRequested = RegExp(
             r'\b(chart|plot|graph|pivot)\b',
             caseSensitive: false,
           ).hasMatch(userText);
           try {
-            if (!chartRequested) {
+            if (!chartRequested && dataSourceMode == DataSourceMode.uploadedFile) {
+              // A standalone file has no Office context or Q&A worksheet.
+            } else if (!chartRequested) {
               final qaResult = await _withWorksheetCreationAuthorization(
                 () => appendInsightFlowQaEntry(
                   json.encode({
@@ -3907,7 +3938,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     return buffer.toString();
   }
 
-  String _formatSqlResultAsText(List<dynamic> columns, List<dynamic> rows) {
+  String _formatSqlResultAsText(List<dynamic> columns, List<dynamic> rows, {bool roundAverage = false}) {
     if (columns.isEmpty || rows.isEmpty) return "(no rows returned)";
     final List<String> headers = columns.map((c) => c.toString()).toList();
     final buffer = StringBuffer();
@@ -3917,7 +3948,13 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       final Map<String, dynamic> r = row is Map
           ? Map<String, dynamic>.from(row)
           : {};
-      buffer.writeln(headers.map((h) => (r[h] ?? '').toString()).join(' | '));
+      buffer.writeln(headers.map((h) {
+        final value = r[h];
+        if (roundAverage && h == headers.last && value is double && value.abs() >= 0.01) {
+          return value.toStringAsFixed(2);
+        }
+        return (value ?? '').toString();
+      }).join(' | '));
     }
     if (rows.length > 50) {
       buffer.writeln("… and ${rows.length - 50} more rows");
@@ -4353,14 +4390,15 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
   // uploaded to /clean_data just to combine two filters.
   Future<Map<String, dynamic>> _runLocalFilterSteps(
     List<Map<String, dynamic>> steps,
-    String requestedSheetName,
-  ) async {
+    String requestedSheetName, {
+    bool matchAny = false,
+  }) async {
     try {
       // Fast generic Excel path: keep workbook data inside Office.js and do
       // the complete AND-filter in one Excel.run. This is entity-agnostic —
       // Pizza Hut, Domino's, McDonald's, KFC, or any other value follows the
       // exact same execution path. Uploaded files still use the Dart fallback.
-      if (kIsWeb && dataSourceMode != DataSourceMode.uploadedFile) {
+      if (!matchAny && !steps.any((s) => s.containsKey("compareColumn")) && kIsWeb && dataSourceMode != DataSourceMode.uploadedFile) {
         final fastResult = await executeLocalFilterQuery(
           json.encode({
             "sourceSheet": useActiveSelection ? null : selectedSourceSheet,
@@ -4404,6 +4442,10 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       final List<dynamic> headerRow = List<dynamic>.from(rows.first);
       List<List<dynamic>> current = rows.skip(1).toList();
       final List<String> stepLines = [];
+      final union = <List<dynamic>>{};
+      if (matchAny && steps.length < 2) {
+        return {'success': false, 'error': 'Could not resolve both alternatives.'};
+      }
 
       for (int stepIndex = 0; stepIndex < steps.length; stepIndex++) {
         final step = steps[stepIndex];
@@ -4426,22 +4468,38 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           };
         }
 
+        final other = step['compareColumn'];
+        final otherIndex = other == null ? -1 : headerRow.indexOf(other);
+        if (other != null && otherIndex < 0) {
+          return {'success': false, 'error': 'Comparison column not found.'};
+        }
         final int before = current.length;
         current = current.where((row) {
           final cell = columnIndex < row.length ? row[columnIndex] : null;
           return _evaluateLocalFilterValue(
             cell,
             operator,
-            value,
+            otherIndex < 0 ? value : (otherIndex < row.length ? row[otherIndex] : null),
             step["value2"],
           );
         }).toList();
+        if (matchAny) {
+          // Union by source row identity, preserving duplicates and file order.
+          union.addAll(current);
+          stepLines.add('  • Alternative matched ${current.length} rows.');
+          current = rows.skip(1).toList();
+          if (stepIndex == steps.length - 1) {
+            current = current.where(union.contains).toList();
+          }
+        }
         final int removed = before - current.length;
         final String resolvedHeader =
             headerRow[columnIndex]?.toString() ?? requestedColumn;
-        stepLines.add(
-          "  • Kept rows where $resolvedHeader $operator ${value ?? ''} (removed $removed rows).",
-        );
+        if (!matchAny) {
+          stepLines.add(
+            "  • Kept rows where $resolvedHeader $operator ${other ?? value ?? ''} (removed $removed rows).",
+          );
+        }
 
         // A zero-row result is a valid query outcome, but it is NOT a valid
         // output dataset. Never create/switch to an empty result sheet. This

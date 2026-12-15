@@ -141,3 +141,10 @@ Added a signed, account-scoped unsubscribe confirmation and a private opt-out ta
 ### 2026-12-14 - Power BI Desktop HTTPS entry
 
 Serve the Flutter app at /powerbi for the Desktop report so the CAPTCHA widget can load on HTTPS. Require the expected Desktop ancestor and an opaque sandbox. Session state stays in memory. The startup message contains no report data or credentials. Email links still open outside the visual. The previous Pages release was f9760c4d2d90a8cc51c5cda50ba3589e154f1ace.
+
+### 2026-12-15 - Local analytical queries
+
+Uploaded files skip Office Q&A writes. The local engine filters before ranking
+and grouping, supports explicit sums of two multiplied columns, and compares
+numeric columns locally. NIM plans retain flat OR logic. Mixed AND/OR requires
+clarification. Usage metrics depend on counts returned by the provider.
