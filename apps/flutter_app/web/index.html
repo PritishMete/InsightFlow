@@ -6,6 +6,9 @@
   <meta name="detail-analysis-build-id" content="__INSIGHTFLOW_BUILD_COMMIT__">
   <meta name="google-signin-client_id" content="__INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID__">
   <title>InsightFlow</title>
+  <!-- Negotiate the SDK connection alongside Office and Flutter startup.
+       Only the enabled sign-in screen requests the actual provider script. -->
+  <link rel="preconnect" href="https://js.hcaptcha.com">
 
   <!-- Office.js may disable History methods even in a standalone browser.
        Capture native methods before loading the first external script. -->
