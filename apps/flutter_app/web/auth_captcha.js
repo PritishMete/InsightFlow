@@ -30,6 +30,7 @@
       window.insightFlowHCaptchaReady = () => finish(typeof window.hcaptcha?.render === "function");
       script.src = "https://js.hcaptcha.com/1/api.js?render=explicit&recaptchacompat=off&onload=insightFlowHCaptchaReady";
       script.async = true;
+      script.fetchPriority = "high";
       script.onerror = () => finish(false);
       try {
         document.head.appendChild(script);
@@ -42,7 +43,23 @@
     return attempt;
   }
 
-  function request(siteKey, action, onDiagnostic) {
+  // Establish the verifier's connection while the user works on the puzzle.
+  // No HTTP request, credentials or challenge data are sent by this hint.
+  function prepareVerifier(origin) {
+    if (!origin) return;
+    try {
+      const url = new URL(origin);
+      if (url.protocol !== "https:" || url.username || url.password) return;
+      const link = document.createElement("link");
+      link.rel = "preconnect";
+      link.crossOrigin = "anonymous";
+      link.href = url.origin;
+      document.head.appendChild(link);
+      return link;
+    } catch (_) { /* Optional optimization, never a verification decision. */ }
+  }
+
+  function request(siteKey, action, onDiagnostic, verifierOrigin) {
     if (pending || typeof siteKey !== "string" || !siteKey.trim() ||
         typeof action !== "string" || !/^[a-z_]{1,32}$/.test(action)) {
       return Promise.reject(new Error("CAPTCHA request unavailable"));
@@ -62,6 +79,7 @@
       let widgetId;
       let timer;
       let progressTimer;
+      let connection;
       const reported = new Set();
       let settled = false;
 
@@ -112,6 +130,7 @@
         pending = false;
         window.clearTimeout(timer);
         window.clearTimeout(progressTimer);
+        connection?.remove();
         removeWidget();
         if (dialog.open) dialog.close();
         dialog.remove();
@@ -143,7 +162,7 @@
       timer = window.setTimeout(() => finish("", "challenge_timeout"), 180000);
       progressTimer = window.setTimeout(() => {
         if (settled) return;
-        description.textContent = "Verification is taking longer than usual. You can cancel and try again if needed.";
+        description.textContent = "If the puzzle hasn't opened, check the box or cancel and try again.";
         report("challenge_slow");
       }, 30000);
 
@@ -156,6 +175,13 @@
           sitekey: siteKey.trim(),
           theme: "dark",
           size: window.innerWidth < 390 ? "compact" : "normal",
+          "open-callback": () => {
+            if (settled) return;
+            // Time spent answering an open puzzle is not provider latency.
+            window.clearTimeout(progressTimer);
+            description.textContent = "Complete the image challenge to continue.";
+            connection ??= prepareVerifier(verifierOrigin);
+          },
           callback: token => {
             if (settled) return;
             if (typeof token !== "string" || !token.trim()) {
@@ -182,8 +208,8 @@
   }
 
   // Only the Google verifier needs a provider tag. Supabase expects the raw token.
-  function requestOutcome(siteKey, action, onDiagnostic) {
-    return request(siteKey, action, onDiagnostic).then(
+  function requestOutcome(siteKey, action, onDiagnostic, verifierOrigin) {
+    return request(siteKey, action, onDiagnostic, verifierOrigin).then(
       token => JSON.stringify({token: token && action === "google_sign_in" ? "hcaptcha:" + token : token}),
       error => JSON.stringify({error: error.captchaCode || "provider_unavailable"})
     );
