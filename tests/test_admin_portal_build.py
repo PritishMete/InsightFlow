@@ -73,15 +73,21 @@ def test_server_secret_variable_is_rejected():
 def teardown_module():
     shutil.rmtree(ROOT / "dist", ignore_errors=True)
 
-def test_admin_turnstile_and_theme_contract():
+def test_admin_hcaptcha_and_theme_contract():
     source = (ROOT / "src" / "app.js").read_text()
     css = (ROOT / "src" / "styles.css").read_text()
     headers = (ROOT / "_headers").read_text()
     assert "if (busy || !token) return;" in source
     assert "gotrue_meta_security: { captcha_token: captchaToken }" in source
-    assert "globalThis.turnstile.reset(widget)" in source
+    assert "globalThis.hcaptcha.reset(widget)" in source
+    assert "globalThis.hcaptcha.remove(widget)" in source
+    assert "https://js.hcaptcha.com/1/api.js?render=explicit" in source
     assert "'expired-callback'" in source
-    assert "frame-src https://challenges.cloudflare.com" in headers
-    assert "script-src 'self' https://challenges.cloudflare.com" in headers
+    assert "'chalexpired-callback'" in source
+    assert "challenges.cloudflare.com" not in source + headers
+    for directive in ("frame-src", "script-src", "connect-src", "style-src"):
+        policy = headers.split(directive + " ", 1)[1].split(";", 1)[0].split()
+        assert "https://hcaptcha.com" in policy
+        assert "https://*.hcaptcha.com" in policy
     assert "label{color:#fff" in css
     assert "input::placeholder" in css
