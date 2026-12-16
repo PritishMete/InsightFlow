@@ -278,9 +278,10 @@ async function getInsightFlowSourceData(linkQuery) {
             if (source.rangeAddress) {
                 const localAddress = String(source.rangeAddress).split("!").pop();
                 const range = sheet.getRange(localAddress);
-                range.load(["values", "address", "rowCount", "columnCount"]);
+                range.load(["address", "rowCount", "columnCount"]);
                 await context.sync();
-                matrix = _normaliseMatrix(range.values);
+                matrix = _normaliseMatrix(await _readRangeValuesChunked(
+                    context, range, range.rowCount, range.columnCount));
                 console.log("[SOURCE CONTEXT] reading persisted source range:", range.address,
                     "shape:", _matrixShape(matrix));
             } else {
