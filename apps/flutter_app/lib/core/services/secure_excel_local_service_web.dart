@@ -8,6 +8,8 @@ import '../../core/interop/excel_interop_web.dart';
 import '../../widgets/overlays/synthetic_data_confirmation_dialog.dart';
 import 'synthetic_data_result_decoder.dart';
 
+import 'link_extraction.dart';
+
 @JS('executeSecureExcelQuery')
 external JSPromise<JSString> _executeSecureExcelQuery(JSString optionsJson);
 
@@ -19,7 +21,10 @@ external JSPromise<JSAny?> _executeSyntheticData(JSString optionsJson);
 class SecureExcelLocalService {
   static const String baseUrl = 'office-local';
 
+  static bool isLinkExtraction(String text) => matchesLinkExtraction(text);
+
   static bool supportsQuery(String text) {
+    if (isLinkExtraction(text)) return true;
     final lower = text.trim().toLowerCase();
     final hasCheckVerb = RegExp(r'\b(?:scan|check|inspect|find|show|report|identify)\b').hasMatch(lower);
     final hasMissing = RegExp(r'\b(?:missing|null|blank|empty)\b').hasMatch(lower);

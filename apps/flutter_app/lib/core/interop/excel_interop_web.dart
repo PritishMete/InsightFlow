@@ -131,11 +131,11 @@ Future<String?> getActiveWorksheetName() async {
 }
 
 @JS('getInsightFlowSourceData')
-external JSPromise<JSString?> _getInsightFlowSourceData();
+external JSPromise<JSString?> _getInsightFlowSourceData(JSString? linkQuery);
 
-Future<String?> getInsightFlowSourceData() async {
+Future<String?> getInsightFlowSourceData([String? linkQuery]) async {
   try {
-    final result = await _getInsightFlowSourceData().toDart;
+    final result = await _getInsightFlowSourceData(linkQuery?.toJS).toDart;
     if (result == null || result.isNull || result.isUndefined) return null;
     return result.toDart;
   } catch (_) {

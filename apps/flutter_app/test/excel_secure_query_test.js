@@ -154,6 +154,18 @@ async function run() {
   assert.strictEqual(links.operation.rows[0].length, 2);
   assert.strictEqual(links.operation.source_mutated, false);
 
+  const prompt = 'Extract the product ID from product_link, place product_id as the first column, and use it as the unique ID. Write the result to a new worksheet without changing the source.';
+  assert.strictEqual(context.window.isLinkExtraction(prompt), true);
+  const scoped = await execute([
+    ['image_url', 'product_link'], ['other/999', 'tops/11003624/buy?ref=12345'],
+    ['', 'tops/11003624/buy'], ['',''], ['', 'item2020/invalid/buy'],
+  ], prompt);
+  assert.deepStrictEqual(scoped.operation.rows.map(r => r[0]), ['11003624', '11003624', '', '']);
+  assert.strictEqual(scoped.operation.missing_ids, 2);
+  assert.deepStrictEqual(scoped.operation.duplicate_values, ['11003624']);
+  assert.strictEqual(context.window.resolveLinkIndex(['image_url'], prompt), -1);
+  assert.strictEqual(context.window.resolveLinkIndex(['image_url', 'product_link'], 'extract ID from link'), -1);
+
   // Read-only guarantee: input worksheet matrix is unchanged.
   assert.deepStrictEqual(rows, original);
   assert.ok(!source.includes('fetch('));
