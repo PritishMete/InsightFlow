@@ -65,6 +65,11 @@ function _secureLooksLikeGroup(query) {
     return /\b(count|how many|number of)\b/.test(q) && /\b(each|per|by|group(?:ed)? by)\b/.test(q);
 }
 function _secureMissing(value) { return value === null || value === undefined || String(value).trim() === ""; }
+function _secureExtractUrlId(value) {
+    const tokens = String(value ?? "").split(/[\\/?#=&._:-]+/).map(token => token.trim()).filter(token => token.length >= 3);
+    const idLike = tokens.filter(token => /\d/.test(token));
+    return (idLike.length ? idLike : tokens).pop() || "";
+}
 function _secureInferGroupColumn(headers, query) {
     const q = _secureNormalize(query);
     const match = q.match(/\b(?:each|per|by|group(?:ed)? by)\s+(.+?)(?:\?|$)/);
@@ -166,10 +171,7 @@ function _secureQuality(rows, headers, query, diagnostics) {
     for (const header of headers) {
         if (!/(url|link|uri|href)/i.test(String(header))) continue;
         const index = headers.indexOf(header);
-        const extracted = rows.map(row => {
-            const match = String(row[index] ?? '').match(/(?:^|[/?_-])([A-Za-z0-9]{3,})(?:[/?_.#-]|$)/g);
-            return match ? match[match.length - 1].replace(/^[/?_-]+|[/?_.#-]+$/g, '') : '';
-        });
+        const extracted = rows.map(row => _secureExtractUrlId(row[index]));
         if (!extracted.some(Boolean)) continue;
         const counts = new Map(); extracted.forEach(value => counts.set(value, (counts.get(value) || 0) + 1));
         const duplicates = Array.from(counts.values()).filter(count => count > 1);
