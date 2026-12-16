@@ -3,6 +3,15 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/core/services/secure_excel_local_service.dart';
 
 void main() {
+  test('extracts product IDs locally without requiring a scan verb', () {
+    expect(SecureExcelLocalService.supportsQuery(
+      'Extract the product ID from product_link, place product_id as the first '
+      'column, and use it as the unique ID. Write the result to a new worksheet '
+      'without changing the source.',
+    ), isTrue);
+    expect(SecureExcelLocalService.isLinkExtraction('Show product_link'), isFalse);
+  });
+
   test('routes missing plus duplicate quality questions to local secure Excel', () {
     expect(
       SecureExcelLocalService.supportsQuery(

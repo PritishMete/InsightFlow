@@ -227,7 +227,7 @@ async function establishInsightFlowSourceFromActiveWorksheet() {
     }
 }
 
-async function getInsightFlowSourceData() {
+async function getInsightFlowSourceData(linkQuery) {
     await window.waitForOfficeReady();
     if (typeof Excel === "undefined") return null;
     try {
@@ -255,6 +255,20 @@ async function getInsightFlowSourceData() {
             }
             if (_isGeneratedInsightFlowWorksheet(sheet.name)) return null;
 
+            if (linkQuery) {
+                const range = source.rangeAddress
+                    ? sheet.getRange(String(source.rangeAddress).split("!").pop())
+                    : sheet.getUsedRange(true);
+                const header = range.getRow(0);
+                header.load("values");
+                await context.sync();
+                const index = window.resolveLinkIndex(header.values[0], linkQuery);
+                if (index < 0) throw new Error("Specify one matching link column by its exact name.");
+                const column = range.getColumn(index);
+                column.load("values");
+                await context.sync();
+                return JSON.stringify(column.values);
+            }
             let matrix;
             if (source.rangeAddress) {
                 const localAddress = String(source.rangeAddress).split("!").pop();
@@ -2339,7 +2353,7 @@ async function jsWriteQueryResultToSheet(optionsJson) {
     }
     return await Excel.run(async function (context) {
         const workbook = context.workbook;
-        const sheetName = String(opts.targetSheetName || "Query_Result").substring(0, 31);
+        let sheetName = String(opts.targetSheetName || "Query_Result").substring(0, 31);
 
         const previousSheet = workbook.worksheets.getActiveWorksheet();
         previousSheet.load("name");
@@ -2359,6 +2373,14 @@ async function jsWriteQueryResultToSheet(optionsJson) {
         sheets.load("items/name");
         await context.sync();
 
+        if (opts.createOnly) {
+            const names = new Set(sheets.items.map(s => s.name.toLowerCase()));
+            const base = sheetName;
+            for (let n = 2; names.has(sheetName.toLowerCase()); n++) {
+                const suffix = "_" + n;
+                sheetName = base.slice(0, 31 - suffix.length) + suffix;
+            }
+        }
         for (let i = 0; i < sheets.items.length; i++) {
             if (sheets.items[i].name === sheetName) {
                 sheets.items[i].delete();
@@ -2379,6 +2401,7 @@ async function jsWriteQueryResultToSheet(optionsJson) {
             const chunk = rows.slice(start, start + CHUNK_ROWS);
             const matrix = chunk.map(rowToArray);
             const dataRange = outSheet.getRangeByIndexes(1 + start, 0, matrix.length, columns.length);
+            if (opts.createOnly) dataRange.numberFormat = matrix.map(row => row.map(() => "@"));
             dataRange.values = matrix;
             written += matrix.length;
             await context.sync();

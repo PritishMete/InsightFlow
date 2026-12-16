@@ -1035,7 +1035,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     return json.encode(uploadedFile!.rows);
   }
 
-  Future<String?> _fetchSourceData() async {
+  Future<String?> _fetchSourceData({String? linkQuery}) async {
     if (dataSourceMode == DataSourceMode.uploadedFile)
       return _uploadedFileAsJsonString();
     final source = await _ensureAnalyticalSourceSheet();
@@ -1044,7 +1044,8 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     // prevents a generated Quality_Report, Query_Result, or Pivot sheet from
     // becoming the source merely because Excel activated it.
     if (kIsWeb) {
-      final persistedData = await getInsightFlowSourceData();
+      final persistedData = await getInsightFlowSourceData(linkQuery);
+      if (linkQuery != null) return persistedData;
       if (persistedData != null && persistedData.isNotEmpty)
         return persistedData;
     }
@@ -3308,7 +3309,8 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       }
 
       if (!isManagedDatasetSession && secureLocalOnly && SecureExcelLocalService.supportsQuery(userText)) {
-        final String? jsonString = await _fetchSourceData();
+        final extracting = SecureExcelLocalService.isLinkExtraction(userText);
+        final String? jsonString = await _fetchSourceData(linkQuery: extracting ? userText : null);
         if (jsonString == null || jsonString.isEmpty) {
           throw "No data found. Select a range or load a file first.";
         }
@@ -3319,7 +3321,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         final rows = rawRows
             .whereType<List<dynamic>>()
             .where(
-              (r) => r.any((c) => c != null && c.toString().trim().isNotEmpty),
+              (r) => extracting || r.any((c) => c != null && c.toString().trim().isNotEmpty),
             )
             .toList();
         final localResult = await SecureExcelLocalService.execute(
@@ -3368,21 +3370,20 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           final derivedColumn = operation['derived_column']?.toString() ?? 'extracted_id';
           final sourceColumn = operation['source_column']?.toString() ?? 'link';
           String sheetNote;
+          var written = 0;
           try {
-            final sheetName = _sanitizeSheetName(
-              _queryDerivedSheetName(userText, fallback: 'Extracted_IDs'),
-            );
-            final writeResult = await writeQueryResultToSheet(
-              json.encode({
-                'targetSheetName': sheetName,
+            final writeResult = await _withWorksheetCreationAuthorization(
+              () => writeQueryResultToSheet(json.encode({
+                'targetSheetName': 'Extracted_IDs',
+                'createOnly': true,
                 'columns': columns,
                 'rows': resultRows,
-              }),
+              })),
             );
             if (writeResult['success'] == true) {
-              sheetNote = '\n\n📄 Created and switched to sheet \'$sheetName\'.';
+              written = resultRows.length;
+              sheetNote = '\n\nCreated a new worksheet.';
               await refreshWorksheetNames();
-              await syncHeadersSilently();
             } else {
               sheetNote = '\n\n⚠️ Could not write extracted IDs to a sheet: ${writeResult['error'] ?? 'unknown error'}';
             }
@@ -3397,9 +3398,11 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
             chatHistory.add({
               'sender': 'system',
               'text': '${localResult['message'] ?? 'Extracted the identifier.'}\n\n'
-                  'Unique ID column: $derivedColumn (first column)\n'
+                  'ID column: $derivedColumn (first column)\n'
+                  'Unique and complete: ${duplicateValues.isEmpty && operation['missing_ids'] == 0 ? 'yes' : 'no'}\n'
+                  'Missing IDs: ${operation['missing_ids']}\n'
                   'Source column: $sourceColumn\n'
-                  'Rows written: ${resultRows.length}\n'
+                  'Rows written: $written\n'
                   'Duplicate extracted IDs: ${duplicateValues.isEmpty ? 'none' : duplicateValues.take(10).join(', ')}\n'
                   'Source mutated: No$sheetNote',
             });

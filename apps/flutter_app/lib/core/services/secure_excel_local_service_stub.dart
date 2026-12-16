@@ -2,10 +2,14 @@
 /// web implementation because it must operate on the live Office worksheet.
 import 'package:flutter/widgets.dart';
 
+import 'link_extraction.dart';
+
 class SecureExcelLocalService {
+  static bool isLinkExtraction(String text) => matchesLinkExtraction(text);
   static const String baseUrl = 'http://127.0.0.1:8000';
 
   static bool supportsQuery(String text) {
+    if (isLinkExtraction(text)) return true;
     final lower = text.trim().toLowerCase();
     final hasCheckVerb = RegExp(r'\b(?:check|inspect|find|show|report|identify)\b').hasMatch(lower);
     final hasMissing = RegExp(r'\b(?:missing|null|blank|empty)\b').hasMatch(lower);
