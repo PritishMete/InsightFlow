@@ -100,7 +100,7 @@ Map<String, dynamic> decodeBackendResponse(String body, {int? statusCode}) {
 /// can return `{values: [[...]]}` or `{data: {values: [[...]]}}`. Uploaded JSON
 /// may also be an array of objects. Normalising here prevents the frontend
 /// from treating a valid dataset as an invalid shape.
-List<dynamic> decodeSourceMatrix(String raw) {
+List<dynamic> decodeSourceMatrix(String raw, {void Function(Map)? onSourceRef}) {
   dynamic decoded = json.decode(raw);
 
   // JS interop (getSheetData / getSelectedExcelData) reports real failures
@@ -112,6 +112,7 @@ List<dynamic> decodeSourceMatrix(String raw) {
   }
 
   if (decoded is Map) {
+    if (decoded['sourceRef'] is Map) onSourceRef?.call(decoded['sourceRef'] as Map);
     if (decoded['values'] is List) {
       decoded = decoded['values'];
     } else if (decoded['data'] is Map && decoded['data']['values'] is List) {
@@ -3310,13 +3311,18 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
 
       if (!isManagedDatasetSession && secureLocalOnly && SecureExcelLocalService.supportsQuery(userText)) {
         final extracting = SecureExcelLocalService.isLinkExtraction(userText);
+        final uploaded = dataSourceMode == DataSourceMode.uploadedFile;
+        Map? extractionSource;
         final String? jsonString = await _fetchSourceData(linkQuery: extracting ? userText : null);
         if (jsonString == null || jsonString.isEmpty) {
           throw "No data found. Select a range or load a file first.";
         }
-        final List<dynamic> rawRows = decodeSourceMatrix(jsonString);
+        final List<dynamic> rawRows = decodeSourceMatrix(
+          jsonString,
+          onSourceRef: (ref) => extractionSource = ref,
+        );
         if (rawRows.isEmpty || rawRows.first is! List) {
-          throw "Unnrecognised data shape — expected a 2D array from Excel or file.";
+          throw "Unrecognised data shape — expected a 2D array from Excel or file.";
         }
         final rows = rawRows
             .whereType<List<dynamic>>()
@@ -3372,12 +3378,23 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           String sheetNote;
           var written = 0;
           try {
+            if (!uploaded && extractionSource == null) {
+              throw StateError('Refresh the add-in and rescan the original worksheet.');
+            }
+            if (uploaded && rows.length != resultRows.length + 1) {
+              throw StateError('Source rows do not match the extracted IDs.');
+            }
             final writeResult = await _withWorksheetCreationAuthorization(
               () => writeQueryResultToSheet(json.encode({
                 'targetSheetName': 'Extracted_IDs',
                 'createOnly': true,
-                'columns': columns,
-                'rows': resultRows,
+                if (!uploaded) 'extractionSource': extractionSource,
+                'columns': uploaded ? [derivedColumn, ...rows.first] : columns,
+                'rows': uploaded
+                    ? List.generate(resultRows.length, (i) => [
+                        resultRows[i][0], ...rows[i + 1],
+                      ])
+                    : resultRows,
               })),
             );
             if (writeResult['success'] == true) {

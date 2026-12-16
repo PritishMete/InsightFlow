@@ -259,6 +259,7 @@ async function getInsightFlowSourceData(linkQuery) {
                 const range = source.rangeAddress
                     ? sheet.getRange(String(source.rangeAddress).split("!").pop())
                     : sheet.getUsedRange(true);
+                range.load(["address", "columnCount"]);
                 const header = range.getRow(0);
                 header.load("values");
                 await context.sync();
@@ -267,7 +268,11 @@ async function getInsightFlowSourceData(linkQuery) {
                 const column = range.getColumn(index);
                 column.load("values");
                 await context.sync();
-                return JSON.stringify(column.values);
+                return JSON.stringify({
+                    values: column.values,
+                    sourceRef: { sheetId: sheet.id, address: range.address.split("!").pop(),
+                        width: range.columnCount, linkIndex: index }
+                });
             }
             let matrix;
             if (source.rangeAddress) {
@@ -2353,6 +2358,25 @@ async function jsWriteQueryResultToSheet(optionsJson) {
     }
     return await Excel.run(async function (context) {
         const workbook = context.workbook;
+        // Resolve the exact scanned range, even if the report tab is active.
+        // Only link values cross into the task pane. Excel copies the rest.
+        const ref = opts.extractionSource;
+        let original = null;
+        if (ref) {
+            if (!opts.createOnly || !ref.sheetId || !ref.address || ref.width >= 16384) {
+                throw new Error("Cannot prepend an ID to this range. Select a narrower source and rescan.");
+            }
+            original = workbook.worksheets.getItem(ref.sheetId).getRange(ref.address);
+            const links = original.getColumn(ref.linkIndex);
+            links.load("values");
+            await context.sync();
+            if (links.values.length !== rows.length + 1 ||
+                String(links.values[0][0]).trim() !== columns[1] ||
+                rows.some((row, i) => row[1] !== links.values[i + 1][0])) {
+                throw new Error("Source links changed during extraction. Rescan and retry.");
+            }
+            columns.length = 1;
+        }
         let sheetName = String(opts.targetSheetName || "Query_Result").substring(0, 31);
 
         const previousSheet = workbook.worksheets.getActiveWorksheet();
@@ -2390,6 +2414,11 @@ async function jsWriteQueryResultToSheet(optionsJson) {
         await context.sync();
 
         const outSheet = workbook.worksheets.add(sheetName);
+        if (original) {
+            const destination = outSheet.getRangeByIndexes(0, 1, rows.length + 1, ref.width);
+            destination.copyFrom(original, "Values");
+            destination.copyFrom(original, "Formats");
+        }
 
         const headerRange = outSheet.getRangeByIndexes(0, 0, 1, columns.length);
         headerRange.values = [columns];
@@ -2401,7 +2430,10 @@ async function jsWriteQueryResultToSheet(optionsJson) {
             const chunk = rows.slice(start, start + CHUNK_ROWS);
             const matrix = chunk.map(rowToArray);
             const dataRange = outSheet.getRangeByIndexes(1 + start, 0, matrix.length, columns.length);
-            if (opts.createOnly) dataRange.numberFormat = matrix.map(row => row.map(() => "@"));
+            if (opts.createOnly) {
+                dataRange.numberFormat = matrix.map(row => row.map((value, index) =>
+                    index === 0 || typeof value === "string" ? "@" : "General"));
+            }
             dataRange.values = matrix;
             written += matrix.length;
             await context.sync();
