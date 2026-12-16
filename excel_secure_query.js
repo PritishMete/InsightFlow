@@ -12,7 +12,7 @@ function _securePrepareMatrix(matrix) {
     const originalColumns = matrix.reduce((m, row) => Math.max(m, Array.isArray(row) ? row.length : 0), 0);
     const firstDataBearingRow = matrix.findIndex(row => Array.isArray(row) && !_secureIsBlankRow(row));
     if (firstDataBearingRow < 0) return { headers: [], rows: [], headerIndex: -1, originalRows, originalColumns };
-    const width = Math.max(0, ...matrix.slice(firstDataBearingRow).filter(Array.isArray).map(row => row.length));
+    const width = originalColumns;
     const normaliseRow = row => {
         const out = Array.isArray(row) ? Array.from(row) : [];
         while (out.length < width) out.push("");
@@ -131,7 +131,61 @@ function _secureGroup(rows, headers, query, diagnostics) {
     diagnostics.resolved_group_column = String(headers[resolution.index]);
     return { success: true, route: "operation", operation: { action: "group", group_by: [headers[resolution.index]], columns: [headers[resolution.index], "count"], rows: resultRows, row_count: resultRows.length, source_mutated: false }, message: `Counted records by ${headers[resolution.index]} locally (${resultRows.length} groups).`, local_secure: true, diagnostics, source_mutated: false };
 }
-function _secureQuality(rows, headers, query, diagnostics) {
+// A near-key is a review hint only. Never promote it to a valid key.
+function _secureKeyReview(rows, headers, options, matrix) {
+    const likely = options.filter(o => o.kind === "single_column" &&
+        o.missing_rows === 0 && o.duplicate_groups > 0 &&
+        o.unique_values / rows.length >= 0.999);
+    if (!likely.length || options.some(o => o.recommended && o.kind === "single_column")) return "";
+    likely.sort((a, b) => b.unique_values - a.unique_values);
+    if (likely.length > 1 && likely[0].unique_values === likely[1].unique_values) return "";
+    const best = likely[0], index = headers.indexOf(best.label);
+    const counts = new Map();
+    const ids = rows.map(row => String(row[index]).trim());
+    for (const id of ids) {
+        const key = id.toLowerCase();
+        counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    const lines = ["Likely primary key: " + best.label + " (" + best.unique_values +
+        " distinct out of " + rows.length + "). Resolve conflicts before using it. Row numbers count the header as row 1."];
+    const context = options.filter(o => o.kind === "single_column" && o !== best)
+        .slice(0, 3).map(o => headers.indexOf(o.label));
+    let shown = 0;
+    for (let i = 0; i < matrix.length && shown < 6; i++) {
+        const row = matrix[i];
+        if (_secureIsBlankRow(row)) continue;
+        const id = String(row[index]).trim();
+        if (counts.get(id.toLowerCase()) > 1) {
+            const details = context.map(j => headers[j] + " " + String(row[j]).slice(0, 48));
+            lines.push("Source row " + (i + 2) + ": " + [id.slice(0, 48), ...details].join(", "));
+            shown++;
+        }
+    }
+    if (shown < best.duplicate_rows) lines.push("Showing " + shown + " of " + best.duplicate_rows + " conflicting rows.");
+    // Only infer an internal gap for one repeated value in a fixed-width sequence.
+    const match = /^([a-zA-Z]*)(\d{1,14})$/.exec(ids[0]);
+    if (match && best.duplicate_rows === 2) {
+        const [, prefix, digits] = match;
+        const pattern = new RegExp("^" + prefix + "\\d{" + digits.length + "}$");
+        if (ids.every(id => pattern.test(id))) {
+            const start = ids.reduce((min, id) => Math.min(min, Number(id.slice(prefix.length))), Infinity);
+            const end = ids.reduce((max, id) => Math.max(max, Number(id.slice(prefix.length))), 0);
+            if (end - start + 1 === rows.length) {
+                for (let n = start + 1; n < end; n++) {
+                    const candidate = prefix + String(n).padStart(digits.length, "0");
+                    if (!counts.has(candidate.toLowerCase())) {
+                        lines.push("Sequence gap: " + candidate + ". Verify against the source before assigning it.");
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    lines.push("Keep the IDs or review a correction? Confirm the exact row and replacement ID before any change. No edits made.");
+    return lines.join("\n");
+}
+
+function _secureQuality(rows, headers, query, diagnostics, matrix = rows) {
     const missingByColumn = {};
     for (let i = 0; i < headers.length; i++) { let count = 0; for (const row of rows) if (_secureMissing(row[i])) count++; if (count) missingByColumn[String(headers[i])] = count; }
     const resolution = _secureIdentifierResolution(headers, query);
@@ -192,7 +246,7 @@ function _secureQuality(rows, headers, query, diagnostics) {
         }
     }
     keyOptions.sort((a, b) => Number(b.recommended) - Number(a.recommended) || a.columns.length - b.columns.length || a.label.localeCompare(b.label));
-    return { success: true, route: "operation", operation: { action: "quality_check", row_count: rows.length, column_count: headers.length, missing_by_column: missingByColumn, duplicate_rows: duplicateRows, duplicate_identifier: duplicateIdentifier, duplicate_key_options: keyOptions.slice(0, 12), source_mutated: false }, message: "Completed the read-only data quality check and generated duplicate-key options locally in the Excel taskpane.", local_secure: true, diagnostics, source_mutated: false };
+    return { success: true, route: "operation", operation: { action: "quality_check", key_review: _secureKeyReview(rows, headers, keyOptions, matrix), row_count: rows.length, column_count: headers.length, missing_by_column: missingByColumn, duplicate_rows: duplicateRows, duplicate_identifier: duplicateIdentifier, duplicate_key_options: keyOptions.slice(0, 12), source_mutated: false }, message: "Completed the read-only data quality check and generated duplicate-key options locally in the Excel taskpane.", local_secure: true, diagnostics, source_mutated: false };
 }
 function _secureLooksLikeIdentifierExtraction(query) {
     const q = _secureNormalize(query);
@@ -240,7 +294,7 @@ async function executeSecureExcelQuery(optionsJson) {
             const rows = matrix.slice(prepared.headerIndex + 1);
             return JSON.stringify(_secureExtractIdentifierOperation(rows, prepared.headers, query, diagnostics));
         }
-        if (_secureLooksLikeQuality(query)) return JSON.stringify(_secureQuality(prepared.rows, prepared.headers, query, diagnostics));
+        if (_secureLooksLikeQuality(query)) return JSON.stringify(_secureQuality(prepared.rows, prepared.headers, query, diagnostics, matrix.slice(prepared.headerIndex + 1)));
         if (_secureLooksLikeGroup(query)) return JSON.stringify(_secureGroup(prepared.rows, prepared.headers, query, diagnostics));
         return JSON.stringify({ success: false, route: "operation", error: "This secure local engine only handles grouped counts and read-only quality checks.", local_secure: true, diagnostics, source_mutated: false });
     } catch (error) { return JSON.stringify({ success: false, route: "operation", error: `Local Excel operation failed: ${error}` }); }

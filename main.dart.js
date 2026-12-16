@@ -38280,13 +38280,14 @@ auc:function auc(){},
 atK:function atK(){},
 atL:function atL(){},
 atM:function atM(){},
-atN:function atN(a,b,c,d,e,f){var _=this
+atN:function atN(a,b,c,d,e,f,g){var _=this
 _.a=a
 _.b=b
 _.c=c
 _.d=d
 _.e=e
-_.f=f},
+_.f=f
+_.r=g},
 atO:function atO(a){this.a=a},
 atP:function atP(){},
 atF:function atF(){},
@@ -138219,31 +138220,31 @@ case 6:case 1:return A.r(q,r)
 case 2:return A.q(o.at(-1),r)}})
 return A.t($async$uE,r)},
 dq(a){return this.au4(a)},
-au4(k9){var s=0,r=A.u(t.H),q,p=2,o=[],n=this,m,l,k,j,i,h,g,f,e,d,c,b,a,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,b0,b1,b2,b3,b4,b5,b6,b7,b8,b9,c0,c1,c2,c3,c4,c5,c6,c7,c8,c9,d0,d1,d2,d3,d4,d5,d6,d7,d8,d9,e0,e1,e2,e3,e4,e5,e6,e7,e8,e9,f0,f1,f2,f3,f4,f5,f6,f7,f8,f9,g0,g1,g2,g3,g4,g5,g6,g7,g8,g9,h0,h1,h2,h3,h4,h5,h6,h7,h8,h9,i0,i1,i2,i3,i4,i5,i6,i7,i8,i9,j0,j1,j2,j3,j4,j5,j6,j7,j8,j9,k0,k1,k2,k3,k4,k5,k6,k7,k8
-var $async$dq=A.p(function(l0,l1){if(l0===1){o.push(l1)
+au4(l3){var s=0,r=A.u(t.H),q,p=2,o=[],n=this,m,l,k,j,i,h,g,f,e,d,c,b,a,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,b0,b1,b2,b3,b4,b5,b6,b7,b8,b9,c0,c1,c2,c3,c4,c5,c6,c7,c8,c9,d0,d1,d2,d3,d4,d5,d6,d7,d8,d9,e0,e1,e2,e3,e4,e5,e6,e7,e8,e9,f0,f1,f2,f3,f4,f5,f6,f7,f8,f9,g0,g1,g2,g3,g4,g5,g6,g7,g8,g9,h0,h1,h2,h3,h4,h5,h6,h7,h8,h9,i0,i1,i2,i3,i4,i5,i6,i7,i8,i9,j0,j1,j2,j3,j4,j5,j6,j7,j8,j9,k0,k1,k2,k3,k4,k5,k6,k7,k8,k9,l0,l1,l2
+var $async$dq=A.p(function(l4,l5){if(l4===1){o.push(l5)
 s=p}for(;;)switch(s){case 0:p=4
-i2={}
-m=k9.toLowerCase()
-i3=A.M(u.d,!1,!1)
-l=i3.b.test(m)
+i4={}
+m=l3.toLowerCase()
+i5=A.M(u.d,!1,!1)
+l=i5.b.test(m)
 s=l?7:8
 break
 case 7:s=9
-return A.h(A.zF(n.O,n.aw,n.gB9(),k9),$async$dq)
-case 9:k=l1
-i2=J.j(k,"action")
-j=J.l(i2==null?"categorize":i2)
-i2=J.e(j,"unknown")?"categorize":j
-if(J.e(j,"unknown")){i3=t.N
-i4=t.z
-i=A.d7(k,i3,i4)
+return A.h(A.zF(n.O,n.aw,n.gB9(),l3),$async$dq)
+case 9:k=l5
+i4=J.j(k,"action")
+j=J.l(i4==null?"categorize":i4)
+i4=J.e(j,"unknown")?"categorize":j
+if(J.e(j,"unknown")){i5=t.N
+i6=t.z
+i=A.d7(k,i5,i6)
 J.aV(i,"action","categorize")
-i5=t.f
-i3=i5.b(J.j(k,"categorize"))?A.b7(i5.a(J.j(k,"categorize")),i3,i4):A.w(i3,i4)
-J.aV(i,"categorize",i3)
+i7=t.f
+i5=i7.b(J.j(k,"categorize"))?A.b7(i7.a(J.j(k,"categorize")),i5,i6):A.w(i5,i6)
+J.aV(i,"categorize",i5)
 i=i}else i=k
 s=10
-return A.h(n.hH(i2,i),$async$dq)
+return A.h(n.hH(i4,i),$async$dq)
 case 10:s=1
 break
 case 8:i=A.M("\\bpivot\\s*table\\b|\\bpivottable\\b",!1,!1)
@@ -138251,8 +138252,8 @@ h=i.b.test(m)
 s=h?11:12
 break
 case 11:s=13
-return A.h(A.zF(n.O,n.aw,n.gB9(),k9),$async$dq)
-case 13:g=l1
+return A.h(A.zF(n.O,n.aw,n.gB9(),l3),$async$dq)
+case 13:g=l5
 if(J.e(J.j(g,"needsClarification"),!0)){n.p(new A.atH(n,g))
 s=1
 break}i=J.j(g,"action")
@@ -138262,371 +138263,377 @@ case 14:s=16
 return A.h(n.hH("pivot",g),$async$dq)
 case 16:s=1
 break
-case 15:case 12:if(!n.goD())i=A.bB6(k9)
+case 15:case 12:if(!n.goD())i=A.bB6(l3)
 else i=!1
 s=i?17:18
 break
 case 17:i={}
-f=A.bFk(k9)
+f=A.bFk(l3)
 e=n.d8===B.bz
 i.a=null
 s=19
-return A.h(n.wF(f?k9:null),$async$dq)
-case 19:d=l1
+return A.h(n.wF(f?l3:null),$async$dq)
+case 19:d=l5
 if(d==null||d.length===0)throw A.f(u.H)
 c=A.pb(d,new A.atI(i))
 if(J.ak(c)===0||!t.j.b(J.d_(c)))throw A.f(u.cZ)
-i2=t.wF
-i3=i2.i("Y<o.E>")
-d4=A.F(new A.Y(new A.cd(c,i2),new A.atJ(f),i3),i3.i("o.E"))
-b=d4
+if(!f){i4=A.M("\\b(primary\\s+key|duplicates?|missing|candidate\\s+keys?)\\b",!1,!1)
+i8=i4.b.test(l3)}else i8=!0
+b=i8
+i4=t.wF
+i5=i4.i("Y<o.E>")
+d6=A.F(new A.Y(new A.cd(c,i4),new A.atJ(b),i5),i5.i("o.E"))
+a=d6
 s=20
-return A.h(A.aPH(k9,b),$async$dq)
-case 20:a=l1
-if(!J.e(J.j(a,"success"),!0)){i=J.j(a,"error")
+return A.h(A.aPH(l3,a),$async$dq)
+case 20:a0=l5
+if(!J.e(J.j(a0,"success"),!0)){i=J.j(a0,"error")
 i=i==null?null:J.l(i)
 if(i==null)i="Local secure Excel analysis failed."
-throw A.f(i)}i2=t.f
-i3=t.N
-i4=t.z
-a0=i2.b(J.j(a,"operation"))?A.b7(i2.a(J.j(a,"operation")),i3,i4):A.w(i3,i4)
-i5=J.j(a0,"action")
-j=i5==null?null:J.l(i5)
-a1=j==null?"unknown":j
-s=J.e(a1,"rank_selection")?21:22
+throw A.f(i)}i4=t.f
+i5=t.N
+i6=t.z
+a1=i4.b(J.j(a0,"operation"))?A.b7(i4.a(J.j(a0,"operation")),i5,i6):A.w(i5,i6)
+i7=J.j(a1,"action")
+j=i7==null?null:J.l(i7)
+a2=j==null?"unknown":j
+s=J.e(a2,"rank_selection")?21:22
 break
 case 21:s=23
-return A.h(n.AL(a0,k9),$async$dq)
+return A.h(n.AL(a1,l3),$async$dq)
 case 23:s=1
 break
-case 22:if(J.e(a1,"clarification")){n.p(new A.atU(n,a0,a))
+case 22:if(J.e(a2,"clarification")){n.p(new A.atU(n,a1,a0))
 s=1
-break}if(J.e(a1,"quality_check")&&J.e(J.j(a0,"source_mutated"),!0))throw A.f("Local quality check unexpectedly reported source mutation.")
-s=J.e(a1,"extract_identifier")?24:25
+break}if(J.e(a2,"quality_check")&&J.e(J.j(a1,"source_mutated"),!0))throw A.f("Local quality check unexpectedly reported source mutation.")
+s=J.e(a2,"extract_identifier")?24:25
 break
-case 24:i2={}
-i3=t.j
-a2=i3.b(J.j(a0,"columns"))?A.bJ(J.j(a0,"columns"),!0,i4):[]
-a3=i3.b(J.j(a0,"rows"))?A.bJ(J.j(a0,"rows"),!0,i4):[]
-i5=J.j(a0,"derived_column")
-i6=i5==null?null:J.l(i5)
-a4=i6==null?"extracted_id":i6
-i5=J.j(a0,"source_column")
-i7=i5==null?null:J.l(i5)
-a5=i7==null?"link":i7
-i2.a=null
-i2.b=0
+case 24:i4={}
+i5=t.j
+a3=i5.b(J.j(a1,"columns"))?A.bJ(J.j(a1,"columns"),!0,i6):[]
+a4=i5.b(J.j(a1,"rows"))?A.bJ(J.j(a1,"rows"),!0,i6):[]
+i7=J.j(a1,"derived_column")
+i9=i7==null?null:J.l(i7)
+a5=i9==null?"extracted_id":i9
+i7=J.j(a1,"source_column")
+j0=i7==null?null:J.l(i7)
+a6=j0==null?"link":j0
+i4.a=null
+i4.b=0
 p=27
 if(!e&&i.a==null){i=A.Q("Refresh the add-in and rescan the original worksheet.")
-throw A.f(i)}if(e&&J.ak(b)!==J.ak(a3)+1){i=A.Q("Source rows do not match the extracted IDs.")
+throw A.f(i)}if(e&&J.ak(a)!==J.ak(a4)+1){i=A.Q("Source rows do not match the extracted IDs.")
 throw A.f(i)}s=30
-return A.h(n.uE(new A.au4(i,e,a4,b,a2,a3)),$async$dq)
-case 30:a6=l1
-s=J.e(J.j(a6,"success"),!0)?31:33
+return A.h(n.uE(new A.au4(i,e,a5,a,a3,a4)),$async$dq)
+case 30:a7=l5
+s=J.e(J.j(a7,"success"),!0)?31:33
 break
-case 31:i2.b=J.ak(a3)
-i2.a="\n\nCreated a new worksheet."
+case 31:i4.b=J.ak(a4)
+i4.a="\n\nCreated a new worksheet."
 s=34
 return A.h(n.fv(),$async$dq)
 case 34:s=32
 break
-case 33:i=J.j(a6,"error")
-i2.a="\n\n\u26a0\ufe0f Could not write extracted IDs to a sheet: "+A.m(i==null?"unknown error":i)
+case 33:i=J.j(a7,"error")
+i4.a="\n\n\u26a0\ufe0f Could not write extracted IDs to a sheet: "+A.m(i==null?"unknown error":i)
 case 32:p=4
 s=29
 break
 case 27:p=26
-k3=o.pop()
-a7=A.a2(k3)
-i2.a="\n\n\u26a0\ufe0f Extracted IDs locally, but workbook write-back failed: "+A.m(a7)
+k7=o.pop()
+a8=A.a2(k7)
+i4.a="\n\n\u26a0\ufe0f Extracted IDs locally, but workbook write-back failed: "+A.m(a8)
 s=29
 break
 case 26:s=4
 break
-case 29:a8=i3.b(J.j(a0,"duplicate_values"))?A.bJ(J.j(a0,"duplicate_values"),!0,i4):[]
-n.p(new A.au7(i2,n,a,a4,a8,a0,a5))
+case 29:a9=i5.b(J.j(a1,"duplicate_values"))?A.bJ(J.j(a1,"duplicate_values"),!0,i6):[]
+n.p(new A.au7(i4,n,a0,a5,a9,a1,a6))
 s=1
 break
-case 25:s=J.e(a1,"synthetic_column")?35:37
+case 25:s=J.e(a2,"synthetic_column")?35:37
 break
-case 35:i=J.j(a,"sheetName")
-a9=i==null?null:J.l(i)
-i=J.j(a,"generated_column")
+case 35:i=J.j(a0,"sheetName")
 b0=i==null?null:J.l(i)
-b1=J.e(J.j(a,"hypothetical"),!0)
-if(a9!=null&&a9.length!==0){n.cF=!1
-n.bF=a9
-n.J=a9}s=38
+i=J.j(a0,"generated_column")
+b1=i==null?null:J.l(i)
+b2=J.e(J.j(a0,"hypothetical"),!0)
+if(b0!=null&&b0.length!==0){n.cF=!1
+n.bF=b0
+n.J=b0}s=38
 return A.h(n.fv(),$async$dq)
 case 38:s=39
 return A.h(n.fE(),$async$dq)
-case 39:n.p(new A.au8(n,a,a9,b0,b1))
+case 39:n.p(new A.au8(n,a0,b0,b1,b2))
 s=36
 break
-case 37:s=J.e(a1,"group")||J.e(a1,"aggregate")?40:42
+case 37:s=J.e(a2,"group")||J.e(a2,"aggregate")?40:42
 break
 case 40:i={}
-i5=t.j
-b2=i5.b(J.j(a0,"columns"))?A.bJ(J.j(a0,"columns"),!0,i4):[]
-b3=i5.b(J.j(a0,"rows"))?A.bJ(J.j(a0,"rows"),!0,i4):[]
-b4=n.a2C(b2,b3,J.e(J.j(a0,"aggregation"),"average"))
-i9=i.a=""
-j0=A.M("\\b(chart|plot|graph|pivot)\\b",!1,!1)
-b5=j0.b.test(k9)
+i7=t.j
+b3=i7.b(J.j(a1,"columns"))?A.bJ(J.j(a1,"columns"),!0,i6):[]
+b4=i7.b(J.j(a1,"rows"))?A.bJ(J.j(a1,"rows"),!0,i6):[]
+b5=n.a2C(b3,b4,J.e(J.j(a1,"aggregation"),"average"))
+j2=i.a=""
+j3=A.M("\\b(chart|plot|graph|pivot)\\b",!1,!1)
+b6=j3.b.test(l3)
 p=44
-s=!(!b5&&n.d8===B.bz)?47:48
+s=!(!b6&&n.d8===B.bz)?47:48
 break
-case 47:s=!b5?49:51
+case 47:s=!b6?49:51
 break
 case 49:s=52
-return A.h(n.uE(new A.au9(n,k9,a,b4)),$async$dq)
-case 52:b6=l1
-if(J.e(J.j(b6,"success"),!0))i.a="\n\n\ud83d\udcdd Saved this Q&A to the 'InsightFlow_QA' sheet."
-else{i2=J.j(b6,"error")
-i2=i2==null?null:J.l(i2)
-if(B.d.l(i2==null?i9:i2,"authorization denied"))i.a="\n\n\ud83d\udd12 Answer calculated locally. Allow Excel write access once to save Q&A history in 'InsightFlow_QA'."
-else{i2=J.j(b6,"error")
-i.a="\n\n\u26a0\ufe0f Answer calculated locally, but Q&A history could not be saved: "+A.m(i2==null?"unknown error":i2)}}s=50
+return A.h(n.uE(new A.au9(n,l3,a0,b5)),$async$dq)
+case 52:b7=l5
+if(J.e(J.j(b7,"success"),!0))i.a="\n\n\ud83d\udcdd Saved this Q&A to the 'InsightFlow_QA' sheet."
+else{i4=J.j(b7,"error")
+i4=i4==null?null:J.l(i4)
+if(B.d.l(i4==null?j2:i4,"authorization denied"))i.a="\n\n\ud83d\udd12 Answer calculated locally. Allow Excel write access once to save Q&A history in 'InsightFlow_QA'."
+else{i4=J.j(b7,"error")
+i.a="\n\n\u26a0\ufe0f Answer calculated locally, but Q&A history could not be saved: "+A.m(i4==null?"unknown error":i4)}}s=50
 break
-case 51:i5=b2
-i9=A.E(i5).i("D<1,d>")
-i5=A.F(new A.D(i5,new A.aua(),i9),i9.i("ad.E"))
+case 51:i7=b3
+j2=A.E(i7).i("D<1,d>")
+i7=A.F(new A.D(i7,new A.aua(),j2),j2.i("ad.E"))
 s=53
-return A.h(A.VA(A.y(["result_columns",i5],i3,i4),"query_result",k9),$async$dq)
-case 53:b7=l1
-i5=b7
-b8=n.x7(i5==null?n.RD(k9,"Query_Result"):i5)
+return A.h(A.VA(A.y(["result_columns",i7],i5,i6),"query_result",l3),$async$dq)
+case 53:b8=l5
+i7=b8
+b9=n.x7(i7==null?n.RD(l3,"Query_Result"):i7)
 s=54
-return A.h(A.rx(B.x.dN(A.y(["targetSheetName",b8,"columns",b2,"rows",b3],i3,t.K))),$async$dq)
-case 54:b9=l1
-s=J.e(J.j(b9,"success"),!0)?55:57
+return A.h(A.rx(B.x.dN(A.y(["targetSheetName",b9,"columns",b3,"rows",b4],i5,t.K))),$async$dq)
+case 54:c0=l5
+s=J.e(J.j(c0,"success"),!0)?55:57
 break
-case 55:j1=i.a="\n\n\ud83d\udcc4 Created and switched to sheet '"+A.m(b8)+"'."
+case 55:j4=i.a="\n\n\ud83d\udcc4 Created and switched to sheet '"+A.m(b9)+"'."
 s=58
 return A.h(n.fv(),$async$dq)
 case 58:s=59
 return A.h(n.fE(),$async$dq)
-case 59:c0=i2.b(J.j(a0,"chart"))?A.b7(i2.a(J.j(a0,"chart")),i3,i4):null
-s=b5&&c0==null?60:62
+case 59:c1=i4.b(J.j(a1,"chart"))?A.b7(i4.a(J.j(a1,"chart")),i5,i6):null
+s=b6&&c1==null?60:62
 break
-case 60:i.a=j1+"\n\u26a0\ufe0f Partial completion: the result table was created, but the analytical plan did not contain a chart operation."
+case 60:i.a=j4+"\n\u26a0\ufe0f Partial completion: the result table was created, but the analytical plan did not contain a chart operation."
 s=61
 break
-case 62:s=c0!=null?63:64
+case 62:s=c1!=null?63:64
 break
 case 63:s=65
-return A.h(A.anH(B.x.dN(A.y(["sheetName",b8,"columns",b2,"rows",b3,"chartType",J.j(c0,"chartType"),"categoryColumn",J.j(c0,"categoryColumn"),"valueColumn",J.j(c0,"valueColumn"),"title",J.j(c0,"title"),"chartName","InsightFlow_Chart","startCell","D1","endCell","L20","limit",J.j(c0,"limit")],i3,i4))),$async$dq)
-case 65:c1=l1
-if(J.e(J.j(c1,"success"),!0)){i2=B.d.a3("\n\ud83d\udcca Editable native chart confirmed on '",b8)
-i3=J.j(c1,"chartName")
-i3=i3==null?null:J.l(i3)
-if(i3==null)i3="InsightFlow_Chart"
-i.a=j1+(i2+"' ("+i3+").")}else{i2=B.d.a3("\n\u26a0\ufe0f Partial completion: table created on '",b8)
-i3=J.j(c1,"error")
-i3=i3==null?null:J.l(i3)
-if(i3==null)i3="unknown error"
-i.a=j1+(i2+"', but chart creation failed: "+i3)}case 64:case 61:s=56
+return A.h(A.anH(B.x.dN(A.y(["sheetName",b9,"columns",b3,"rows",b4,"chartType",J.j(c1,"chartType"),"categoryColumn",J.j(c1,"categoryColumn"),"valueColumn",J.j(c1,"valueColumn"),"title",J.j(c1,"title"),"chartName","InsightFlow_Chart","startCell","D1","endCell","L20","limit",J.j(c1,"limit")],i5,i6))),$async$dq)
+case 65:c2=l5
+if(J.e(J.j(c2,"success"),!0)){i4=B.d.a3("\n\ud83d\udcca Editable native chart confirmed on '",b9)
+i5=J.j(c2,"chartName")
+i5=i5==null?null:J.l(i5)
+if(i5==null)i5="InsightFlow_Chart"
+i.a=j4+(i4+"' ("+i5+").")}else{i4=B.d.a3("\n\u26a0\ufe0f Partial completion: table created on '",b9)
+i5=J.j(c2,"error")
+i5=i5==null?null:J.l(i5)
+if(i5==null)i5="unknown error"
+i.a=j4+(i4+"', but chart creation failed: "+i5)}case 64:case 61:s=56
 break
-case 57:i2=J.j(b9,"error")
-i.a=u.r+A.m(i2==null?"unknown error":i2)
+case 57:i4=J.j(c0,"error")
+i.a=u.r+A.m(i4==null?"unknown error":i4)
 case 56:case 50:case 48:p=4
 s=46
 break
 case 44:p=43
-k4=o.pop()
-c2=A.a2(k4)
-i.a="\n\n\u26a0\ufe0f Answer calculated locally, but workbook write-back failed: "+A.m(c2)
+k8=o.pop()
+c3=A.a2(k8)
+i.a="\n\n\u26a0\ufe0f Answer calculated locally, but workbook write-back failed: "+A.m(c3)
 s=46
 break
 case 43:s=4
 break
-case 46:n.p(new A.aub(i,n,a,b4))
+case 46:n.p(new A.aub(i,n,a0,b5))
 s=41
 break
-case 42:c3=i2.b(J.j(a0,"missing_by_column"))?A.b7(i2.a(J.j(a0,"missing_by_column")),i3,i4):A.w(i3,i4)
-c4=i2.b(J.j(a0,"duplicate_identifier"))?A.b7(i2.a(J.j(a0,"duplicate_identifier")),i3,i4):A.w(i3,i4)
+case 42:c4=i4.b(J.j(a1,"missing_by_column"))?A.b7(i4.a(J.j(a1,"missing_by_column")),i5,i6):A.w(i5,i6)
+c5=i4.b(J.j(a1,"duplicate_identifier"))?A.b7(i4.a(J.j(a1,"duplicate_identifier")),i5,i6):A.w(i5,i6)
 i=t.j
-c5=i.b(J.j(c4,"values"))?A.bJ(J.j(c4,"values"),!0,i4):[]
-if(c3.a===0)j2="Missing values: none"
-else{i2=c3
-i5=A.v(i2).i("cR<1,2>")
-j2="Missing values: "+A.d8(new A.cR(i2,i5),new A.auc(),i5.i("o.E"),i3).bf(0,", ")}c6=j2
-if(J.e(J.j(c4,"status"),"ok")){i2=A.m(J.j(c4,"column"))
-i3=J.ak(c5)
-if(J.ak(c5)===0)i5=""
-else{i5=c5
-i5=" (examples: "+A.dR(i5,0,A.hn(3,"count",t.S),A.E(i5).c).bf(0,", ")+")"}j3="Repeated "+i2+" values: "+i3+i5}else if(J.e(J.j(c4,"status"),"ambiguous_identifier")){i2="Multiple IDs found. Which should I check in detail? "+J.Gv(i.a(J.j(c4,"candidates"))," or ")
-j3=i2}else{i2=J.j(c4,"message")
-i2=i2==null?null:J.l(i2)
-if(i2==null)i2="No identifier selected."
-j3=i2}c7=j3
-c8=i.b(J.j(a0,"duplicate_key_options"))?A.bJ(i.a(J.j(a0,"duplicate_key_options")),!0,i4):B.F
+c6=i.b(J.j(c5,"values"))?A.bJ(J.j(c5,"values"),!0,i6):[]
+if(c4.a===0)j5="Missing values: none"
+else{i4=c4
+i7=A.v(i4).i("cR<1,2>")
+j5="Missing values: "+A.d8(new A.cR(i4,i7),new A.auc(),i7.i("o.E"),i5).bf(0,", ")}c7=j5
+if(J.e(J.j(c5,"status"),"ok")){i4=A.m(J.j(c5,"column"))
+i5=J.ak(c6)
+if(J.ak(c6)===0)i7=""
+else{i7=c6
+i7=" (examples: "+A.dR(i7,0,A.hn(3,"count",t.S),A.E(i7).c).bf(0,", ")+")"}j6="Repeated "+i4+" values: "+i5+i7}else if(J.e(J.j(c5,"status"),"ambiguous_identifier")){i4="Multiple IDs found. Which should I check in detail? "+J.Gv(i.a(J.j(c5,"candidates"))," or ")
+j6=i4}else{i4=J.j(c5,"message")
+i4=i4==null?null:J.l(i4)
+if(i4==null)i4="No identifier selected."
+j6=i4}c8=j6
+c9=i.b(J.j(a1,"duplicate_key_options"))?A.bJ(i.a(J.j(a1,"duplicate_key_options")),!0,i6):B.F
 i=t.TP
-j4=A.F(new A.cd(c8,i),i.i("o.E"))
-c9=j4
-i=c9
-d0=new A.Y(i,new A.atK(),A.E(i).i("Y<1>"))
-i=c9
-d1=new A.D(i,new A.atL(),A.E(i).i("D<1,d>")).kp(0)
-if(!J.bh(d0).t())j5="No tested key is unique and complete. For a unique row ID, add a record_id. Keep repeated IDs until you review them."
-else{i=d0
-j5="Primary key candidates: "+new A.dm(i,new A.atM(),i.$ti.i("dm<1,@>")).bf(0," or ")}d2=j5
-n.p(new A.atN(n,a0,c6,c7,d1,d2))
+j7=A.F(new A.cd(c9,i),i.i("o.E"))
+d0=j7
+i=d0
+d1=new A.Y(i,new A.atK(),A.E(i).i("Y<1>"))
+i=d0
+d2=new A.D(i,new A.atL(),A.E(i).i("D<1,d>")).kp(0)
+i=J.j(a1,"key_review")
+j8=i==null?null:J.l(i)
+d3=j8==null?"":j8
+if(!J.bh(d1).t())j9="No tested key is unique and complete. For a unique row ID, add a record_id. Keep repeated IDs until you review them."
+else{i=d1
+j9="Primary key candidates: "+new A.dm(i,new A.atM(),i.$ti.i("dm<1,@>")).bf(0," or ")}d4=j9
+n.p(new A.atN(n,a1,c7,c8,d2,d4,d3))
 case 41:case 36:s=1
 break
 case 18:i=n.goD()
 if(!i){n.p(new A.atO(n))
 s=1
-break}d3=n.goD()
-d4=null
-s=d3?66:68
+break}d5=n.goD()
+d6=null
+s=d5?66:68
 break
-case 66:d4=B.tN
+case 66:d6=B.tN
 s=67
 break
 case 68:s=69
 return A.h(n.u7(),$async$dq)
-case 69:d5=l1
-if(d5==null||d5.length===0)throw A.f(u.H)
-d6=A.pb(d5,null)
-if(J.ak(d6)===0||!t.j.b(J.d_(d6)))throw A.f("Unnrecognised data shape \u2014 expected a 2D array from Excel or file.")
+case 69:d7=l5
+if(d7==null||d7.length===0)throw A.f(u.H)
+d8=A.pb(d7,null)
+if(J.ak(d8)===0||!t.j.b(J.d_(d8)))throw A.f("Unnrecognised data shape \u2014 expected a 2D array from Excel or file.")
 i=t.wF
-i3=i.i("Y<o.E>")
-b=A.F(new A.Y(new A.cd(d6,i),new A.atP(),i3),i3.i("o.E"))
-d4=b
-if(J.ak(d4)<2)throw A.f(u.F)
-case 67:d7=k9.toLowerCase()
-d8=J.cj(d7,"sentiment")||J.cj(d7,"sentement")||J.cj(d7,"customer satisfaction")||J.cj(d7,"satisfaction")||J.cj(d7,"review sentiment")||J.cj(d7,"based on review")||J.cj(d7,"based on reviews")||J.cj(d7,"customer feedback")||J.cj(d7,"review tone")||J.cj(d7,"how restaurants are performing")
-d9=d4
-if(d8&&d3)d9=B.tN
-else if(d8){i=J.cz(J.d_(d4),new A.atQ(),t.N)
-j6=A.F(i,i.$ti.i("ad.E"))
-e0=j6
-e1=J.Gu(e0,new A.atR())
-if(e1<0)e1=J.Gu(e0,new A.atS())
-e2=J.Gu(e0,new A.atT())
-if(e1>=0){e3=A.b([e1],t.t)
-if(e2>=0&&!J.e(e2,e1))J.cm(e3,e2)
-i=d4
-i3=A.E(i).i("D<1,I<@>>")
-j7=A.F(new A.D(i,new A.atV(e3),i3),i3.i("ad.E"))
-d9=j7}}i=d9
-e4=new A.D(i,new A.atW(n),A.E(i).i("D<1,d>")).bf(0,"\n")
-i2.a=null
-s=d8&&!d3?70:72
+i5=i.i("Y<o.E>")
+a=A.F(new A.Y(new A.cd(d8,i),new A.atP(),i5),i5.i("o.E"))
+d6=a
+if(J.ak(d6)<2)throw A.f(u.F)
+case 67:d9=l3.toLowerCase()
+e0=J.cj(d9,"sentiment")||J.cj(d9,"sentement")||J.cj(d9,"customer satisfaction")||J.cj(d9,"satisfaction")||J.cj(d9,"review sentiment")||J.cj(d9,"based on review")||J.cj(d9,"based on reviews")||J.cj(d9,"customer feedback")||J.cj(d9,"review tone")||J.cj(d9,"how restaurants are performing")
+e1=d6
+if(e0&&d5)e1=B.tN
+else if(e0){i=J.cz(J.d_(d6),new A.atQ(),t.N)
+k0=A.F(i,i.$ti.i("ad.E"))
+e2=k0
+e3=J.Gu(e2,new A.atR())
+if(e3<0)e3=J.Gu(e2,new A.atS())
+e4=J.Gu(e2,new A.atT())
+if(e3>=0){e5=A.b([e3],t.t)
+if(e4>=0&&!J.e(e4,e3))J.cm(e5,e4)
+i=d6
+i5=A.E(i).i("D<1,I<@>>")
+k1=A.F(new A.D(i,new A.atV(e5),i5),i5.i("ad.E"))
+e1=k1}}i=e1
+e6=new A.D(i,new A.atW(n),A.E(i).i("D<1,d>")).bf(0,"\n")
+i4.a=null
+s=e0&&!d5?70:72
 break
-case 70:e5=J.Gu(J.d_(d4),new A.atX())
-e6=e5>=0?e5:J.Gu(J.d_(d4),new A.atY())
-e7=J.Gu(J.d_(d4),new A.atZ())
-if(e6<0)throw A.f("Could not find a review text column for local sentiment analysis.")
-i=d4
-i3=J.j(J.d_(d4),e6)
-i3=i3==null?null:J.l(i3)
-if(i3==null)i3="ReviewText"
-if(e7>=0){i4=J.j(J.d_(d4),e7)
-i4=i4==null?null:J.l(i4)}else i4=null
+case 70:e7=J.Gu(J.d_(d6),new A.atX())
+e8=e7>=0?e7:J.Gu(J.d_(d6),new A.atY())
+e9=J.Gu(J.d_(d6),new A.atZ())
+if(e8<0)throw A.f("Could not find a review text column for local sentiment analysis.")
+i=d6
+i5=J.j(J.d_(d6),e8)
+i5=i5==null?null:J.l(i5)
+if(i5==null)i5="ReviewText"
+if(e9>=0){i6=J.j(J.d_(d6),e9)
+i6=i6==null?null:J.l(i6)}else i6=null
 s=73
-return A.h(A.aF9(150,i4,i3,i),$async$dq)
-case 73:e8=l1
-i=i2.a=A.y(["success",!0,"route","sentiment","message","Analyzed customer sentiment locally.","sentiment",e8],t.N,t.z)
+return A.h(A.aF9(150,i6,i5,i),$async$dq)
+case 73:f0=l5
+i=i4.a=A.y(["success",!0,"route","sentiment","message","Analyzed customer sentiment locally.","sentiment",f0],t.N,t.z)
 s=71
 break
-case 72:e9=A.c9(d8?$.bGh():$.bGi(),0,null)
+case 72:f1=A.c9(e0?$.bGh():$.bGi(),0,null)
 i=t.N
-f0=A.w(i,i)
-if(d8){J.aV(f0,"batch_size","150")
-J.aV(f0,"include_details","false")}else{J.aV(f0,"text",k9)
-J.aV(f0,"available_sheets",B.x.dN(n.aw))}i3=n.a
-i4=i3.e
-f1=i4==null?null:B.d.B(i4)
-s=d3?74:76
+f2=A.w(i,i)
+if(e0){J.aV(f2,"batch_size","150")
+J.aV(f2,"include_details","false")}else{J.aV(f2,"text",l3)
+J.aV(f2,"available_sheets",B.x.dN(n.aw))}i5=n.a
+i6=i5.e
+f3=i6==null?null:B.d.B(i6)
+s=d5?74:76
 break
-case 74:if(f1!=null&&f1.length!==0)J.aV(f0,"managed_working_copy_id",f1)
-else{i=i3.c
-f2=i==null?null:B.d.B(i)
-if(f2==null||f2.length===0)throw A.f(u.x)
-J.aV(f0,"managed_dataset_id",f2)
+case 74:if(f3!=null&&f3.length!==0)J.aV(f2,"managed_working_copy_id",f3)
+else{i=i5.c
+f4=i==null?null:B.d.B(i)
+if(f4==null||f4.length===0)throw A.f(u.x)
+J.aV(f2,"managed_dataset_id",f4)
 i=n.a.d
-f3=i==null?null:B.d.B(i)
-if(f3!=null&&f3.length!==0)J.aV(f0,"managed_version_id",f3)}f4=A.bsR("POST",e9)
-k8=f4.r
+f5=i==null?null:B.d.B(i)
+if(f5!=null&&f5.length!==0)J.aV(f2,"managed_version_id",f5)}f6=A.bsR("POST",f1)
+l2=f6.r
 s=77
 return A.h(A.iS(null),$async$dq)
-case 77:k8.D(0,l1)
+case 77:l2.D(0,l5)
 i=$.cL
-if(i.length!==0)f4.r.n(0,"X-InsightFlow-Workspace-ID",i)
-i=f4.r
-if(f1!=null&&f1.length!==0)i3=f1
-else{i3=n.a.c
-i3.toString
-i3=B.d.B(i3)}i.n(0,"X-InsightFlow-Resource-ID",i3)
-f4.saat(f0)
-i3=J.bqM(f4)
+if(i.length!==0)f6.r.n(0,"X-InsightFlow-Workspace-ID",i)
+i=f6.r
+if(f3!=null&&f3.length!==0)i5=f3
+else{i5=n.a.c
+i5.toString
+i5=B.d.B(i5)}i.n(0,"X-InsightFlow-Resource-ID",i5)
+f6.saat(f2)
+i5=J.bqM(f6)
 s=78
-return A.h(i3.dh(0,d8?B.rq:B.yt),$async$dq)
-case 78:f5=l1
+return A.h(i5.dh(0,e0?B.rq:B.yt),$async$dq)
+case 78:f7=l5
 s=79
-return A.h(B.R.xL(f5.w),$async$dq)
-case 79:f6=l1
-j8=A.buD(f6,f5.b)
-i2.a=j8
-i=j8
+return A.h(B.R.xL(f7.w),$async$dq)
+case 79:f8=l5
+k2=A.buD(f8,f7.b)
+i4.a=k2
+i=k2
 s=75
 break
-case 76:f7=A.bst("POST",e9)
-k8=f7.r
+case 76:f9=A.bst("POST",f1)
+l2=f9.r
 s=80
 return A.h(A.iS(null),$async$dq)
-case 80:k8.D(0,l1)
-i3=$.cL
-if(i3.length!==0)f7.r.n(0,"X-InsightFlow-Workspace-ID",i3)
-f7.x.D(0,f0)
-i3=f7.y
-j9=A.C2("text","plain",null)
-k0=A.dA(j9,B.R)
-j9=j9.TD(A.y(["charset",k0.glG(k0)],i,i))
-i3.push(A.bzV("file",k0.dN(e4),j9,"data_source.csv"))
-i=J.bqM(f7)
+case 80:l2.D(0,l5)
+i5=$.cL
+if(i5.length!==0)f9.r.n(0,"X-InsightFlow-Workspace-ID",i5)
+f9.x.D(0,f2)
+i5=f9.y
+k3=A.C2("text","plain",null)
+k4=A.dA(k3,B.R)
+k3=k3.TD(A.y(["charset",k4.glG(k4)],i,i))
+i5.push(A.bzV("file",k4.dN(e6),k3,"data_source.csv"))
+i=J.bqM(f9)
 s=81
-return A.h(i.dh(0,d8?B.rq:B.yt),$async$dq)
-case 81:f8=l1
+return A.h(i.dh(0,e0?B.rq:B.yt),$async$dq)
+case 81:g0=l5
 s=82
-return A.h(B.R.xL(f8.w),$async$dq)
-case 82:f9=l1
-j8=A.buD(f9,f8.b)
-i2.a=j8
-i=j8
+return A.h(B.R.xL(g0.w),$async$dq)
+case 82:g1=l5
+k2=A.buD(g1,g0.b)
+i4.a=k2
+i=k2
 case 75:case 71:if(J.hJ(i,"error")){i=J.l(J.j(i,"error"))
-throw A.f(i)}i3=J.a0(i)
-i4=i3.h(i,"route")
-g0=J.l(i4==null?"unknown":i4)
-g1=J.e(i3.h(i,"success"),!0)
-s=J.e(g0,"sentiment")?83:84
+throw A.f(i)}i5=J.a0(i)
+i6=i5.h(i,"route")
+g2=J.l(i6==null?"unknown":i6)
+g3=J.e(i5.h(i,"success"),!0)
+s=J.e(g2,"sentiment")?83:84
 break
-case 83:i4={}
-if(!g1){n.p(new A.au_(i2,n))
+case 83:i6={}
+if(!g3){n.p(new A.au_(i4,n))
 s=1
-break}i5=t.f
-i9=t.N
-j0=t.z
-g2=i5.b(i3.h(i,"sentiment"))?A.b7(i3.h(i,"sentiment"),i9,j0):A.w(i9,j0)
-g3=i5.b(J.j(g2,"overall"))?A.b7(J.j(g2,"overall"),i9,j0):A.w(i9,j0)
-g4=t.j.b(J.j(g2,"sentiment_values"))?A.bJ(J.j(g2,"sentiment_values"),!0,j0):[]
-i4.a=""
+break}i7=t.f
+j2=t.N
+j3=t.z
+g4=i7.b(i5.h(i,"sentiment"))?A.b7(i5.h(i,"sentiment"),j2,j3):A.w(j2,j3)
+g5=i7.b(J.j(g4,"overall"))?A.b7(J.j(g4,"overall"),j2,j3):A.w(j2,j3)
+g6=t.j.b(J.j(g4,"sentiment_values"))?A.bJ(J.j(g4,"sentiment_values"),!0,j3):[]
+i6.a=""
 p=86
-s=J.ak(g4)!==0?89:90
+s=J.ak(g6)!==0?89:90
 break
 case 89:s=91
 return A.h(n.x6(),$async$dq)
-case 91:g5=l1
-i=J.j(g2,"sentiment_column")
+case 91:g7=l5
+i=J.j(g4,"sentiment_column")
 if(i==null)i="Sentiment"
 s=92
-return A.h(A.bnI(B.x.dN(A.y(["sheetName",g5,"columnName",i,"values",g4],i9,j0))),$async$dq)
-case 92:g6=l1
-if(J.e(J.j(g6,"success"),!0))i4.a="\n\n\ud83e\udde0 Sentiment column added to '"+A.m(g5)+"'."
-else{i=J.j(g6,"error")
-i4.a="\n\n\u26a0\ufe0f Could not add sentiment column: "+A.m(i==null?"unknown error":i)}case 90:s=93
+return A.h(A.bnI(B.x.dN(A.y(["sheetName",g7,"columnName",i,"values",g6],j2,j3))),$async$dq)
+case 92:g8=l5
+if(J.e(J.j(g8,"success"),!0))i6.a="\n\n\ud83e\udde0 Sentiment column added to '"+A.m(g7)+"'."
+else{i=J.j(g8,"error")
+i6.a="\n\n\u26a0\ufe0f Could not add sentiment column: "+A.m(i==null?"unknown error":i)}case 90:s=93
 return A.h(n.fv(),$async$dq)
 case 93:s=94
 return A.h(n.fE(),$async$dq)
@@ -138634,97 +138641,97 @@ case 94:p=4
 s=88
 break
 case 86:p=85
-k5=o.pop()
-g7=A.a2(k5)
-i4.a="\n\n\u26a0\ufe0f Could not write sentiment column: "+A.m(g7)
+k9=o.pop()
+g9=A.a2(k9)
+i6.a="\n\n\u26a0\ufe0f Could not write sentiment column: "+A.m(g9)
 s=88
 break
 case 85:s=4
 break
-case 88:i=J.j(g3,"reviews_analyzed")
+case 88:i=J.j(g5,"reviews_analyzed")
 i=A.m(i==null?0:i)
-i3=J.j(g3,"positive")
-i3=A.m(i3==null?0:i3)
-i5=J.j(g3,"neutral")
+i5=J.j(g5,"positive")
 i5=A.m(i5==null?0:i5)
-i9=J.j(g3,"negative")
-i9=A.m(i9==null?0:i9)
-j0=J.j(g3,"mixed")
-j0=A.m(j0==null?0:j0)
-k1=J.j(g3,"satisfaction_rate")
-k1=A.m(k1==null?0:k1)
-k2=J.j(g3,"average_score")
-g8="Reviews analyzed: "+i+"\nPositive: "+i3+" | Neutral: "+i5+" | Negative: "+i9+" | Mixed: "+j0+"\nCustomer satisfaction: "+k1+"%\nAverage sentiment score: "+A.m(k2==null?0:k2)
-n.p(new A.au0(i2,i4,n,g8))
+i7=J.j(g5,"neutral")
+i7=A.m(i7==null?0:i7)
+j2=J.j(g5,"negative")
+j2=A.m(j2==null?0:j2)
+j3=J.j(g5,"mixed")
+j3=A.m(j3==null?0:j3)
+k5=J.j(g5,"satisfaction_rate")
+k5=A.m(k5==null?0:k5)
+k6=J.j(g5,"average_score")
+h0="Reviews analyzed: "+i+"\nPositive: "+i5+" | Neutral: "+i7+" | Negative: "+j2+" | Mixed: "+j3+"\nCustomer satisfaction: "+k5+"%\nAverage sentiment score: "+A.m(k6==null?0:k6)
+n.p(new A.au0(i4,i6,n,h0))
 s=1
 break
-case 84:s=J.e(g0,"sql")?95:96
+case 84:s=J.e(g2,"sql")?95:96
 break
-case 95:i4={}
-if(!g1){n.p(new A.au1(i2,n))
+case 95:i6={}
+if(!g3){n.p(new A.au1(i4,n))
 s=1
-break}i5=t.z
-g9=t.f.b(i3.h(i,"result"))?A.b7(i3.h(i,"result"),t.N,i5):A.w(i5,i5)
+break}i7=t.z
+h1=t.f.b(i5.h(i,"result"))?A.b7(i5.h(i,"result"),t.N,i7):A.w(i7,i7)
 i=t.j
-h0=i.b(J.j(g9,"columns"))?J.j(g9,"columns"):[]
-h1=i.b(J.j(g9,"rows"))?J.j(g9,"rows"):[]
-h2=n.a2B(h0,h1)
-i4.a=""
-s=!d3?97:98
+h2=i.b(J.j(h1,"columns"))?J.j(h1,"columns"):[]
+h3=i.b(J.j(h1,"rows"))?J.j(h1,"rows"):[]
+h4=n.a2B(h2,h3)
+i6.a=""
+s=!d5?97:98
 break
 case 97:p=100
 i=t.N
-i3=J.cz(h0,new A.au2(),i)
-i3=A.F(i3,i3.$ti.i("ad.E"))
+i5=J.cz(h2,new A.au2(),i)
+i5=A.F(i5,i5.$ti.i("ad.E"))
 s=103
-return A.h(A.VA(A.y(["result_columns",i3],i,i5),"query_result",k9),$async$dq)
-case 103:h3=l1
-i3=h3
-h4=n.x7(i3==null?n.RD(k9,"Query_Result"):i3)
+return A.h(A.VA(A.y(["result_columns",i5],i,i7),"query_result",l3),$async$dq)
+case 103:h5=l5
+i5=h5
+h6=n.x7(i5==null?n.RD(l3,"Query_Result"):i5)
 s=104
-return A.h(A.rx(B.x.dN(A.y(["targetSheetName",h4,"columns",h0,"rows",h1],i,t.K))),$async$dq)
-case 104:h5=l1
-s=J.e(J.j(h5,"success"),!0)?105:107
+return A.h(A.rx(B.x.dN(A.y(["targetSheetName",h6,"columns",h2,"rows",h3],i,t.K))),$async$dq)
+case 104:h7=l5
+s=J.e(J.j(h7,"success"),!0)?105:107
 break
-case 105:i4.a="\n\n\ud83d\udcc4 Created and switched to sheet '"+A.m(h4)+"'."
+case 105:i6.a="\n\n\ud83d\udcc4 Created and switched to sheet '"+A.m(h6)+"'."
 s=108
 return A.h(n.fv(),$async$dq)
 case 108:s=109
 return A.h(n.fE(),$async$dq)
 case 109:s=106
 break
-case 107:i=J.j(h5,"error")
-i4.a=u.r+A.m(i==null?"unknown error":i)
+case 107:i=J.j(h7,"error")
+i6.a=u.r+A.m(i==null?"unknown error":i)
 case 106:p=4
 s=102
 break
 case 100:p=99
-k6=o.pop()
-h6=A.a2(k6)
-i4.a=u.r+A.m(h6)
+l0=o.pop()
+h8=A.a2(l0)
+i6.a=u.r+A.m(h8)
 s=102
 break
 case 99:s=4
 break
-case 102:case 98:n.p(new A.au3(i2,i4,n,h2))
+case 102:case 98:n.p(new A.au3(i4,i6,n,h4))
 s=1
 break
-case 96:i2=t.N
-i4=t.z
-h7=t.f.b(i3.h(i,"operation"))?A.b7(i3.h(i,"operation"),i2,i4):A.w(i2,i4)
-i2=J.j(h7,"action")
-h8=J.l(i2==null?"unknown":i2)
-h9=J.e(i3.h(i,"success"),!0)
-if(!h9){i2=J.j(h7,"message")
-i=i2==null?i3.h(i,"message"):i2
-i0=J.l(i==null?"Transformation failed.":i)
-n.p(new A.au5(n,i0))
-n.ju(i0)
+case 96:i4=t.N
+i6=t.z
+h9=t.f.b(i5.h(i,"operation"))?A.b7(i5.h(i,"operation"),i4,i6):A.w(i4,i6)
+i4=J.j(h9,"action")
+i0=J.l(i4==null?"unknown":i4)
+i1=J.e(i5.h(i,"success"),!0)
+if(!i1){i4=J.j(h9,"message")
+i=i4==null?i5.h(i,"message"):i4
+i2=J.l(i==null?"Transformation failed.":i)
+n.p(new A.au5(n,i2))
+n.ju(i2)
 s=1
-break}s=B.c.l(B.E2,h8)?110:112
+break}s=B.c.l(B.E2,i0)?110:112
 break
 case 110:s=113
-return A.h(n.hH(h8,h7),$async$dq)
+return A.h(n.hH(i0,h9),$async$dq)
 case 113:s=111
 break
 case 112:s=114
@@ -138733,9 +138740,9 @@ case 114:case 111:p=2
 s=6
 break
 case 4:p=3
-k7=o.pop()
-i1=A.a2(k7)
-n.p(new A.au6(n,i1))
+l1=o.pop()
+i3=A.a2(l1)
+n.p(new A.au6(n,i3))
 s=6
 break
 case 3:s=2
@@ -140347,9 +140354,12 @@ A.atM.prototype={
 $1(a){return J.j(a,"label")},
 $S:800}
 A.atN.prototype={
-$0(){var s=this,r=s.a
-r.Q=!1
-r.x.push(A.y(["sender","system","text","Checked "+A.m(s.b.h(0,"row_count"))+" rows. Source unchanged.\n"+s.c+"\n"+s.d+s.e+"\n\n"+s.f],t.N,t.z))},
+$0(){var s,r,q=this,p=q.a
+p.Q=!1
+s=A.m(q.b.h(0,"row_count"))
+r=q.r
+r=r.length===0?"":"\n\n"+r
+p.x.push(A.y(["sender","system","text","Checked "+s+" rows. Source unchanged.\n"+q.c+"\n"+q.d+q.e+"\n\n"+q.f+r],t.N,t.z))},
 $S:0}
 A.atO.prototype={
 $0(){var s=this.a
