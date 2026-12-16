@@ -160,29 +160,36 @@ function _secureQuality(rows, headers, query, diagnostics) {
         let missing = 0;
         for (const row of rows) {
             const parts = indexes.map(index => _secureMissing(row[index]) ? "" : String(row[index]).trim().toLowerCase());
-            if (parts.some(part => !part)) missing++;
-            const key = parts.join("\u001f");
+            if (parts.some(part => !part)) { missing++; continue; }
+            const key = JSON.stringify(parts);
             counts.set(key, (counts.get(key) || 0) + 1);
         }
         const duplicateRowsForKey = Array.from(counts.values()).filter(count => count > 1).reduce((sum, count) => sum + count, 0);
         return { columns, label: columns.join(" + "), kind, missing_rows: missing, duplicate_rows: duplicateRowsForKey, duplicate_groups: Array.from(counts.values()).filter(count => count > 1).length, unique_values: counts.size, recommended: duplicateRowsForKey === 0 && missing === 0 };
     };
     for (const candidate of candidates) keyOptions.push(optionFor([candidate.name], "single_column"));
-    for (let i = 0; i < candidates.length; i++) for (let j = i + 1; j < candidates.length; j++) {
-        const option = optionFor([candidates[i].name, candidates[j].name], "composite");
-        if (option.recommended) keyOptions.push(option);
-    }
     // URL/link columns often contain the real business identifier in their
     // path. Surface a derived, non-mutating key option when the URL contains
     // a stable numeric or alphanumeric token.
     for (const header of headers) {
         if (!/(url|link|uri|href)/i.test(String(header))) continue;
+        if (/\b(img|image|photo|thumbnail)s?\b/.test(_secureNormalize(header))) continue;
         const index = headers.indexOf(header);
         const extracted = rows.map(row => _secureExtractUrlId(row[index]));
         if (!extracted.some(Boolean)) continue;
-        const counts = new Map(); extracted.forEach(value => counts.set(value, (counts.get(value) || 0) + 1));
+        const counts = new Map(); extracted.filter(Boolean).forEach(value => counts.set(value, (counts.get(value) || 0) + 1));
         const duplicates = Array.from(counts.values()).filter(count => count > 1);
         keyOptions.push({ columns: [`${header} (extracted ID)`], label: `${header} (extracted ID)`, kind: 'derived_url_identifier', missing_rows: extracted.filter(value => !value).length, duplicate_rows: duplicates.reduce((sum, count) => sum + count, 0), duplicate_groups: duplicates.length, unique_values: counts.size, recommended: duplicates.length === 0 && extracted.every(Boolean) });
+    }
+    // Check pairs only when no complete single identifier exists.
+    if (!keyOptions.some(option => option.recommended)) {
+        const complete = keyOptions.filter(o => o.kind === "single_column" && !o.missing_rows);
+        for (let i = 0; i < complete.length; i++) {
+            for (let j = i + 1; j < complete.length; j++) {
+                const pair = optionFor([complete[i].label, complete[j].label], "composite");
+                if (pair.recommended) keyOptions.push(pair);
+            }
+        }
     }
     keyOptions.sort((a, b) => Number(b.recommended) - Number(a.recommended) || a.columns.length - b.columns.length || a.label.localeCompare(b.label));
     return { success: true, route: "operation", operation: { action: "quality_check", row_count: rows.length, column_count: headers.length, missing_by_column: missingByColumn, duplicate_rows: duplicateRows, duplicate_identifier: duplicateIdentifier, duplicate_key_options: keyOptions.slice(0, 12), source_mutated: false }, message: "Completed the read-only data quality check and generated duplicate-key options locally in the Excel taskpane.", local_secure: true, diagnostics, source_mutated: false };
