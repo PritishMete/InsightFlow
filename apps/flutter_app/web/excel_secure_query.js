@@ -57,7 +57,7 @@ function _secureLooksLikeQuality(query) {
     const duplicate = /\b(duplicate|duplicates|duplicated)\b/.test(q);
     const restaurantId = /\brestaurant\s+ids?\b/.test(q) || /\brestaurantid\b/.test(q) || /\brestaurant\s+identifier\b/.test(q);
     const explicitNamed = /\bduplicates?\s+(?:the\s+)?[a-z0-9_]+(?:\s+[a-z0-9_]+)?\s+(?:values?|ids?)\b/.test(q);
-    const keySuggestion = /\b(primary\s+key|candidate\s+keys?|key\s+options?|dedup(?:lication)?|remove\s+duplicates?)\b/.test(q);
+    const keySuggestion = /\b(primary\s+key|candidate\s+keys?|key\s+options?|dedup(?:lication)?|remove\s+duplicates?|extract\s+(?:the\s+)?(?:id|identifier)|split\s+(?:the\s+)?(?:url|link)|url\s+id)\b/.test(q);
     return verb && (missing || duplicate || keySuggestion) && (missing || restaurantId || explicitNamed || keySuggestion);
 }
 function _secureLooksLikeGroup(query) {
@@ -159,6 +159,21 @@ function _secureQuality(rows, headers, query, diagnostics) {
     for (let i = 0; i < candidates.length; i++) for (let j = i + 1; j < candidates.length; j++) {
         const option = optionFor([candidates[i].name, candidates[j].name], "composite");
         if (option.recommended) keyOptions.push(option);
+    }
+    // URL/link columns often contain the real business identifier in their
+    // path. Surface a derived, non-mutating key option when the URL contains
+    // a stable numeric or alphanumeric token.
+    for (const header of headers) {
+        if (!/(url|link|uri|href)/i.test(String(header))) continue;
+        const index = headers.indexOf(header);
+        const extracted = rows.map(row => {
+            const match = String(row[index] ?? '').match(/(?:^|[/?_-])([A-Za-z0-9]{3,})(?:[/?_.#-]|$)/g);
+            return match ? match[match.length - 1].replace(/^[/?_-]+|[/?_.#-]+$/g, '') : '';
+        });
+        if (!extracted.some(Boolean)) continue;
+        const counts = new Map(); extracted.forEach(value => counts.set(value, (counts.get(value) || 0) + 1));
+        const duplicates = Array.from(counts.values()).filter(count => count > 1);
+        keyOptions.push({ columns: [`${header} (extracted ID)`], label: `${header} (extracted ID)`, kind: 'derived_url_identifier', missing_rows: extracted.filter(value => !value).length, duplicate_rows: duplicates.reduce((sum, count) => sum + count, 0), duplicate_groups: duplicates.length, unique_values: counts.size, recommended: duplicates.length === 0 && extracted.every(Boolean) });
     }
     keyOptions.sort((a, b) => Number(b.recommended) - Number(a.recommended) || a.columns.length - b.columns.length || a.label.localeCompare(b.label));
     return { success: true, route: "operation", operation: { action: "quality_check", row_count: rows.length, column_count: headers.length, missing_by_column: missingByColumn, duplicate_rows: duplicateRows, duplicate_identifier: duplicateIdentifier, duplicate_key_options: keyOptions.slice(0, 12), source_mutated: false }, message: "Completed the read-only data quality check and generated duplicate-key options locally in the Excel taskpane.", local_secure: true, diagnostics, source_mutated: false };
