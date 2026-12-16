@@ -25,7 +25,7 @@ class SecureExcelLocalService {
     final hasMissing = RegExp(r'\b(?:missing|null|blank|empty)\b').hasMatch(lower);
     final hasDuplicate = RegExp(r'\b(?:duplicate|duplicates|duplicated)\b').hasMatch(lower);
     final hasIdentifierReference = RegExp(r'\b(?:restaurant\s*ids?|restaurant[_ ]?identifier|duplicates?\s+[a-z0-9_]+\s+(?:values?|ids?))\b').hasMatch(lower);
-    final hasKeySuggestion = RegExp(r'\b(?:primary\s+key|candidate\s+keys?|key\s+options?|dedup(?:lication)?|remove\s+duplicates?|extract\s+(?:the\s+)?(?:id|identifier)|split\s+(?:the\s+)?(?:url|link)|url\s+id)\b').hasMatch(lower);
+    final hasKeySuggestion = RegExp(r'\b(?:primary\s+key|candidate\s+keys?|key\s+options?|dedup(?:lication)?|remove\s+duplicates?|extract\s+(?:the\s+)?(?:product\s+)?(?:id|identifier)|split\s+(?:the\s+)?(?:url|link)|url\s+id)\b').hasMatch(lower);
     if (hasCheckVerb && (hasMissing || hasDuplicate || hasKeySuggestion) && (hasMissing || hasIdentifierReference || hasKeySuggestion)) return true;
     final hasCount = RegExp(r'\b(?:count|how many|number of)\b').hasMatch(lower);
     final hasFilteredCount = hasCount &&
