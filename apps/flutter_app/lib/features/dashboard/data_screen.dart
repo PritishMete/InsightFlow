@@ -3582,26 +3582,28 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
               ? 'Missing values: none'
               : 'Missing values: ${missing.entries.map((e) => '${e.key}=${e.value}').join(', ')}';
           final duplicateText = duplicate['status'] == 'ok'
-              ? 'Duplicate ${duplicate['column'] ?? 'identifier'} values: ${duplicateValues.isEmpty ? 'none' : duplicateValues.join(', ')}\nDuplicate identifier rows: ${duplicate['duplicate_row_count'] ?? 0}'
-              : 'Duplicate identifier check: ${duplicate['status'] ?? 'not available'}';
+              ? 'Repeated ${duplicate['column']} values: ${duplicateValues.length}'
+                  '${duplicateValues.isEmpty ? "" : " (examples: ${duplicateValues.take(3).join(', ')})"}'
+              : duplicate['status'] == 'ambiguous_identifier'
+                  ? 'Multiple IDs found. Which should I check in detail? ${(duplicate['candidates'] as List).join(' or ')}'
+                  : duplicate['message']?.toString() ?? 'No identifier selected.';
           final keyOptions = operation['duplicate_key_options'] is List
               ? List<dynamic>.from(operation['duplicate_key_options'] as List)
               : const <dynamic>[];
-          final keyText = keyOptions.isEmpty
-              ? ''
-              : '\n\nDuplicate-key options (choose before removing rows):\n' +
-                  keyOptions.map((item) {
-                    final option = item is Map ? Map<String, dynamic>.from(item) : <String, dynamic>{};
-                    final label = option['label'] ?? option['columns'] ?? 'candidate key';
-                    final status = option['recommended'] == true ? 'recommended' : 'has conflicts/missing values';
-                    return '• $label — $status';
-                  }).join('\n');
+          final options = keyOptions.whereType<Map>().toList();
+          final recommended = options.where((o) => o['recommended'] == true);
+          final keyText = options.map((o) =>
+              "\n${o['label']}: ${o['duplicate_groups']} repeated IDs across "
+              "${o['duplicate_rows']} rows, ${o['missing_rows']} missing.").join();
+          final advice = recommended.isEmpty
+              ? 'No tested key is unique and complete. For a unique row ID, add a record_id. Keep repeated IDs until you review them.'
+              : 'Primary key candidates: ${recommended.map((o) => o['label']).join(' or ')}';
           setState(() {
             isSearchingChat = false;
             chatHistory.add({
               "sender": "system",
               "text":
-                "${localResult['message'] ?? 'Completed the data quality check locally.'}\n\n$missingText\n$duplicateText$keyText\nSource mutated: No",
+                "Checked ${operation['row_count']} rows. Source unchanged.\n$missingText\n$duplicateText$keyText\n\n$advice",
             });
           });
         }

@@ -166,6 +166,20 @@ async function run() {
   assert.strictEqual(context.window.resolveLinkIndex(['image_url'], prompt), -1);
   assert.strictEqual(context.window.resolveLinkIndex(['image_url', 'product_link'], 'extract ID from link'), -1);
 
+  const scanKeys = async matrix => (await execute(matrix,
+    'Check duplicate IDs and suggest a primary key')).operation.duplicate_key_options;
+  const mixed = await scanKeys([['id', 'host_id'], ['1', ''], ['1', null],
+    ['2', 'a'], ['3', 'a']]);
+  const host = mixed.find(o => o.label === 'host_id');
+  assert.deepStrictEqual([host.duplicate_groups, host.duplicate_rows,
+    host.missing_rows, host.unique_values], [1, 2, 2, 1]);
+  assert(!mixed.some(o => o.recommended));
+  const pairRows = [['id', 'host_id'], ['1', 'a'], ['1', 'b'], ['2', 'b']];
+  const pair = await scanKeys(pairRows);
+  assert.deepStrictEqual(pair.filter(o => o.recommended).map(o => o.kind), ['composite']);
+  const single = await scanKeys(pairRows.map((r, i) => [...r, i || 'record_id']));
+  assert.deepStrictEqual(single.filter(o => o.recommended).map(o => o.label), ['record_id']);
+
   // Read-only guarantee: input worksheet matrix is unchanged.
   assert.deepStrictEqual(rows, original);
   assert.ok(!source.includes('fetch('));
