@@ -3149,6 +3149,12 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       // so the Excel export can render the same text it shows in the UI.
       "reportText": r.report,
       "dataUnderstandingProfile": localProfile,
+      // Structured, non-mutating duplicate-key suggestions. The report and
+      // export layers can present these choices before a dedupe operation is
+      // authorized, including composite keys such as ID + Phone.
+      "duplicateKeyOptions": localProfile['duplicate_key_options'] is List
+          ? List<dynamic>.from(localProfile['duplicate_key_options'] as List)
+          : const [],
     };
   }
 
@@ -3509,12 +3515,24 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           final duplicateText = duplicate['status'] == 'ok'
               ? 'Duplicate ${duplicate['column'] ?? 'identifier'} values: ${duplicateValues.isEmpty ? 'none' : duplicateValues.join(', ')}\nDuplicate identifier rows: ${duplicate['duplicate_row_count'] ?? 0}'
               : 'Duplicate identifier check: ${duplicate['status'] ?? 'not available'}';
+          final keyOptions = operation['duplicate_key_options'] is List
+              ? List<dynamic>.from(operation['duplicate_key_options'] as List)
+              : const <dynamic>[];
+          final keyText = keyOptions.isEmpty
+              ? ''
+              : '\n\nDuplicate-key options (choose before removing rows):\n' +
+                  keyOptions.map((item) {
+                    final option = item is Map ? Map<String, dynamic>.from(item) : <String, dynamic>{};
+                    final label = option['label'] ?? option['columns'] ?? 'candidate key';
+                    final status = option['recommended'] == true ? 'recommended' : 'has conflicts/missing values';
+                    return '• $label — $status';
+                  }).join('\n');
           setState(() {
             isSearchingChat = false;
             chatHistory.add({
               "sender": "system",
               "text":
-                  "${localResult['message'] ?? 'Completed the data quality check locally.'}\n\n$missingText\n$duplicateText\nSource mutated: No",
+                "${localResult['message'] ?? 'Completed the data quality check locally.'}\n\n$missingText\n$duplicateText$keyText\nSource mutated: No",
             });
           });
         }
