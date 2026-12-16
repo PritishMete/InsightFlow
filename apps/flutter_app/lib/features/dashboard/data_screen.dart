@@ -3324,10 +3324,14 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         if (rawRows.isEmpty || rawRows.first is! List) {
           throw "Unrecognised data shape — expected a 2D array from Excel or file.";
         }
+        final preserveRows = extracting || RegExp(
+          r'\b(primary\s+key|duplicates?|missing|candidate\s+keys?)\b',
+          caseSensitive: false,
+        ).hasMatch(userText);
         final rows = rawRows
             .whereType<List<dynamic>>()
             .where(
-              (r) => extracting || r.any((c) => c != null && c.toString().trim().isNotEmpty),
+              (r) => preserveRows || r.any((c) => c != null && c.toString().trim().isNotEmpty),
             )
             .toList();
         final localResult = await SecureExcelLocalService.execute(
@@ -3595,6 +3599,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           final keyText = options.map((o) =>
               "\n${o['label']}: ${o['duplicate_groups']} repeated IDs across "
               "${o['duplicate_rows']} rows, ${o['missing_rows']} missing.").join();
+          final review = operation['key_review']?.toString() ?? '';
           final advice = recommended.isEmpty
               ? 'No tested key is unique and complete. For a unique row ID, add a record_id. Keep repeated IDs until you review them.'
               : 'Primary key candidates: ${recommended.map((o) => o['label']).join(' or ')}';
@@ -3603,7 +3608,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
             chatHistory.add({
               "sender": "system",
               "text":
-                "Checked ${operation['row_count']} rows. Source unchanged.\n$missingText\n$duplicateText$keyText\n\n$advice",
+                "Checked ${operation['row_count']} rows. Source unchanged.\n$missingText\n$duplicateText$keyText\n\n$advice${review.isEmpty ? '' : '\n\n$review'}",
             });
           });
         }

@@ -180,6 +180,24 @@ async function run() {
   const single = await scanKeys(pairRows.map((r, i) => [...r, i || 'record_id']));
   assert.deepStrictEqual(single.filter(o => o.recommended).map(o => o.label), ['record_id']);
 
+  const retail = [['Transaction ID', 'Customer ID', 'Product ID'],
+    ...Array.from({length: 1000}, (_, i) =>
+      ['T' + String(i === 1 ? 1 : i + 1).padStart(6, '0'), 'C' + i % 7, 'P' + i % 3])];
+  const snapshot = JSON.stringify(retail);
+  const review = (await execute(retail, 'show me primary key')).operation;
+  assert.match(review.key_review, /Likely primary key: Transaction ID/);
+  assert.match(review.key_review, /Source row 2: T000001, Customer ID C0/);
+  assert.match(review.key_review, /Source row 3: T000001, Customer ID C1/);
+  assert.match(review.key_review, /Sequence gap: T000002/);
+  assert.match(review.key_review, /Confirm the exact row/);
+  assert.strictEqual(review.source_mutated, false);
+  assert.strictEqual(JSON.stringify(retail), snapshot);
+  assert(!review.duplicate_key_options.find(o => o.label === 'Transaction ID').recommended);
+  retail.splice(2, 0, ['', '', '']);
+  assert.match((await execute(retail, 'show me primary key')).operation.key_review, /Source row 4:/);
+  retail[3][0] = 'T000002';
+  assert.strictEqual((await execute(retail, 'show me primary key')).operation.key_review, '');
+
   // Read-only guarantee: input worksheet matrix is unchanged.
   assert.deepStrictEqual(rows, original);
   assert.ok(!source.includes('fetch('));
