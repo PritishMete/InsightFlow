@@ -52,12 +52,13 @@ function _secureResolveColumn(headers, requested) {
 }
 function _secureLooksLikeQuality(query) {
     const q = _secureNormalize(query);
-    const verb = /\b(check|inspect|find|show|report|identify)\b/.test(q);
+    const verb = /\b(scan|check|inspect|find|show|report|identify)\b/.test(q);
     const missing = /\b(missing|null|blank|empty)\b/.test(q);
     const duplicate = /\b(duplicate|duplicates|duplicated)\b/.test(q);
     const restaurantId = /\brestaurant\s+ids?\b/.test(q) || /\brestaurantid\b/.test(q) || /\brestaurant\s+identifier\b/.test(q);
     const explicitNamed = /\bduplicates?\s+(?:the\s+)?[a-z0-9_]+(?:\s+[a-z0-9_]+)?\s+(?:values?|ids?)\b/.test(q);
-    return verb && (missing || duplicate) && (missing || restaurantId || explicitNamed);
+    const keySuggestion = /\b(primary\s+key|candidate\s+keys?|key\s+options?|dedup(?:lication)?|remove\s+duplicates?)\b/.test(q);
+    return verb && (missing || duplicate || keySuggestion) && (missing || restaurantId || explicitNamed || keySuggestion);
 }
 function _secureLooksLikeGroup(query) {
     const q = _secureNormalize(query);
@@ -137,7 +138,30 @@ function _secureQuality(rows, headers, query, diagnostics) {
     const seenRows = new Map();
     for (const row of rows) { const key = JSON.stringify(row.map(v => v === undefined ? null : v)); seenRows.set(key, (seenRows.get(key) || 0) + 1); }
     let duplicateRows = 0; for (const count of seenRows.values()) if (count > 1) duplicateRows += count;
-    return { success: true, route: "operation", operation: { action: "quality_check", row_count: rows.length, column_count: headers.length, missing_by_column: missingByColumn, duplicate_rows: duplicateRows, duplicate_identifier: duplicateIdentifier, source_mutated: false }, message: "Completed the read-only data quality check locally in the Excel taskpane.", local_secure: true, diagnostics, source_mutated: false };
+    const keyTokens = /(^|[^a-z])(id|key|code|email|mail|phone|mobile|telephone|tel)([^a-z]|$)/;
+    const candidates = headers.map((name, index) => ({ name: String(name), index }))
+        .filter(item => keyTokens.test(item.name.toLowerCase()));
+    const keyOptions = [];
+    const optionFor = (columns, kind) => {
+        const indexes = columns.map(name => headers.indexOf(name));
+        const counts = new Map();
+        let missing = 0;
+        for (const row of rows) {
+            const parts = indexes.map(index => _secureMissing(row[index]) ? "" : String(row[index]).trim().toLowerCase());
+            if (parts.some(part => !part)) missing++;
+            const key = parts.join("\u001f");
+            counts.set(key, (counts.get(key) || 0) + 1);
+        }
+        const duplicateRowsForKey = Array.from(counts.values()).filter(count => count > 1).reduce((sum, count) => sum + count, 0);
+        return { columns, label: columns.join(" + "), kind, missing_rows: missing, duplicate_rows: duplicateRowsForKey, duplicate_groups: Array.from(counts.values()).filter(count => count > 1).length, unique_values: counts.size, recommended: duplicateRowsForKey === 0 && missing === 0 };
+    };
+    for (const candidate of candidates) keyOptions.push(optionFor([candidate.name], "single_column"));
+    for (let i = 0; i < candidates.length; i++) for (let j = i + 1; j < candidates.length; j++) {
+        const option = optionFor([candidates[i].name, candidates[j].name], "composite");
+        if (option.recommended) keyOptions.push(option);
+    }
+    keyOptions.sort((a, b) => Number(b.recommended) - Number(a.recommended) || a.columns.length - b.columns.length || a.label.localeCompare(b.label));
+    return { success: true, route: "operation", operation: { action: "quality_check", row_count: rows.length, column_count: headers.length, missing_by_column: missingByColumn, duplicate_rows: duplicateRows, duplicate_identifier: duplicateIdentifier, duplicate_key_options: keyOptions.slice(0, 12), source_mutated: false }, message: "Completed the read-only data quality check and generated duplicate-key options locally in the Excel taskpane.", local_secure: true, diagnostics, source_mutated: false };
 }
 async function executeSecureExcelQuery(optionsJson) {
     try {
