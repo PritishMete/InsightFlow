@@ -195,8 +195,11 @@ function _secureExtractIdentifierOperation(rows, headers, query, diagnostics) {
     const counts = new Map();
     extracted.forEach(value => counts.set(value, (counts.get(value) || 0) + 1));
     const duplicateValues = Array.from(counts.entries()).filter(([, count]) => count > 1).map(([value]) => value).filter(Boolean);
-    const columns = [derivedHeader, ...headers.filter((_, index) => index !== linkIndex)];
-    const resultRows = rows.map((row, rowIndex) => [extracted[rowIndex], ...row.filter((_, index) => index !== linkIndex)]);
+    // Keep the local operation column-scoped: a link extraction request only
+    // exposes the requested link and its derived identifier, never the full
+    // worksheet payload.
+    const columns = [derivedHeader, sourceHeader];
+    const resultRows = rows.map((row, rowIndex) => [extracted[rowIndex], row[linkIndex]]);
     diagnostics.identifier_source_column = sourceHeader;
     diagnostics.identifier_output_column = derivedHeader;
     return { success: true, route: "operation", operation: { action: "extract_identifier", source_column: sourceHeader, derived_column: derivedHeader, columns, rows: resultRows, row_count: resultRows.length, duplicate_values: duplicateValues, unique_values: counts.size, source_mutated: false }, message: `Extracted ${derivedHeader} from ${sourceHeader} and placed it in the first output column.`, local_secure: true, diagnostics, source_mutated: false };

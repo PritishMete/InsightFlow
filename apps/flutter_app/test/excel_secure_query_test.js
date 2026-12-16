@@ -149,8 +149,9 @@ async function run() {
   ], 'Scan product_link and extract the product ID from each path. Handle slash-separated links and suggest it as a candidate primary key.');
   assert.strictEqual(links.success, true);
   assert.strictEqual(links.operation.action, 'extract_identifier');
-  assert.deepStrictEqual(links.operation.columns, ['product_id', 'product_name', 'brand_name']);
+  assert.deepStrictEqual(links.operation.columns, ['product_id', 'product_link']);
   assert.deepStrictEqual(links.operation.rows.map(row => row[0]), ['18427366', '67890', '777']);
+  assert.strictEqual(links.operation.rows[0].length, 2);
   assert.strictEqual(links.operation.source_mutated, false);
 
   // Read-only guarantee: input worksheet matrix is unchanged.
