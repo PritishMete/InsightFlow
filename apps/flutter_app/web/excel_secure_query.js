@@ -180,6 +180,27 @@ function _secureQuality(rows, headers, query, diagnostics) {
     keyOptions.sort((a, b) => Number(b.recommended) - Number(a.recommended) || a.columns.length - b.columns.length || a.label.localeCompare(b.label));
     return { success: true, route: "operation", operation: { action: "quality_check", row_count: rows.length, column_count: headers.length, missing_by_column: missingByColumn, duplicate_rows: duplicateRows, duplicate_identifier: duplicateIdentifier, duplicate_key_options: keyOptions.slice(0, 12), source_mutated: false }, message: "Completed the read-only data quality check and generated duplicate-key options locally in the Excel taskpane.", local_secure: true, diagnostics, source_mutated: false };
 }
+function _secureLooksLikeIdentifierExtraction(query) {
+    const q = _secureNormalize(query);
+    return /\b(extract|split|slice|parse)\b/.test(q) && /\b(id|identifier|product\s+id|primary\s+key)\b/.test(q) && /\b(url|link|path|product_link)\b/.test(q);
+}
+function _secureExtractIdentifierOperation(rows, headers, query, diagnostics) {
+    const linkIndex = headers.findIndex(header => /(url|link|uri|href)/i.test(String(header)));
+    if (linkIndex < 0) {
+        return { success: false, route: "operation", error: "Could not find a URL or link column to split.", local_secure: true, diagnostics, source_mutated: false };
+    }
+    const sourceHeader = String(headers[linkIndex]);
+    const derivedHeader = sourceHeader === "product_link" ? "product_id" : `${sourceHeader}_id`;
+    const extracted = rows.map(row => _secureExtractUrlId(row[linkIndex]));
+    const counts = new Map();
+    extracted.forEach(value => counts.set(value, (counts.get(value) || 0) + 1));
+    const duplicateValues = Array.from(counts.entries()).filter(([, count]) => count > 1).map(([value]) => value).filter(Boolean);
+    const columns = [derivedHeader, ...headers.filter((_, index) => index !== linkIndex)];
+    const resultRows = rows.map((row, rowIndex) => [extracted[rowIndex], ...row.filter((_, index) => index !== linkIndex)]);
+    diagnostics.identifier_source_column = sourceHeader;
+    diagnostics.identifier_output_column = derivedHeader;
+    return { success: true, route: "operation", operation: { action: "extract_identifier", source_column: sourceHeader, derived_column: derivedHeader, columns, rows: resultRows, row_count: resultRows.length, duplicate_values: duplicateValues, unique_values: counts.size, source_mutated: false }, message: `Extracted ${derivedHeader} from ${sourceHeader} and placed it in the first output column.`, local_secure: true, diagnostics, source_mutated: false };
+}
 async function executeSecureExcelQuery(optionsJson) {
     try {
         const options = typeof optionsJson === "string" ? JSON.parse(optionsJson) : optionsJson;
@@ -188,6 +209,7 @@ async function executeSecureExcelQuery(optionsJson) {
         const prepared = _securePrepareMatrix(matrix);
         const diagnostics = { input_rows: prepared.originalRows, input_columns: prepared.originalColumns, header_index: prepared.headerIndex, header_count: prepared.headers.filter(Boolean).length, data_rows: prepared.rows.length };
         if (prepared.headers.length === 0 || prepared.rows.length === 0) return JSON.stringify({ success: false, route: "operation", error: "Dataset is empty or no worksheet header/data row could be resolved.", local_secure: true, diagnostics, source_mutated: false });
+        if (_secureLooksLikeIdentifierExtraction(query)) return JSON.stringify(_secureExtractIdentifierOperation(prepared.rows, prepared.headers, query, diagnostics));
         if (_secureLooksLikeQuality(query)) return JSON.stringify(_secureQuality(prepared.rows, prepared.headers, query, diagnostics));
         if (_secureLooksLikeGroup(query)) return JSON.stringify(_secureGroup(prepared.rows, prepared.headers, query, diagnostics));
         return JSON.stringify({ success: false, route: "operation", error: "This secure local engine only handles grouped counts and read-only quality checks.", local_secure: true, diagnostics, source_mutated: false });
