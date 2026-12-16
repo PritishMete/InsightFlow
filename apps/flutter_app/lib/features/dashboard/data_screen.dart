@@ -3358,6 +3358,55 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           throw 'Local quality check unexpectedly reported source mutation.';
         }
 
+        if (action == 'extract_identifier') {
+          final columns = operation['columns'] is List
+              ? List<dynamic>.from(operation['columns'])
+              : <dynamic>[];
+          final resultRows = operation['rows'] is List
+              ? List<dynamic>.from(operation['rows'])
+              : <dynamic>[];
+          final derivedColumn = operation['derived_column']?.toString() ?? 'extracted_id';
+          final sourceColumn = operation['source_column']?.toString() ?? 'link';
+          String sheetNote;
+          try {
+            final sheetName = _sanitizeSheetName(
+              _queryDerivedSheetName(userText, fallback: 'Extracted_IDs'),
+            );
+            final writeResult = await writeQueryResultToSheet(
+              json.encode({
+                'targetSheetName': sheetName,
+                'columns': columns,
+                'rows': resultRows,
+              }),
+            );
+            if (writeResult['success'] == true) {
+              sheetNote = '\n\n📄 Created and switched to sheet \'$sheetName\'.';
+              await refreshWorksheetNames();
+              await syncHeadersSilently();
+            } else {
+              sheetNote = '\n\n⚠️ Could not write extracted IDs to a sheet: ${writeResult['error'] ?? 'unknown error'}';
+            }
+          } catch (e) {
+            sheetNote = '\n\n⚠️ Extracted IDs locally, but workbook write-back failed: $e';
+          }
+          final duplicateValues = operation['duplicate_values'] is List
+              ? List<dynamic>.from(operation['duplicate_values'])
+              : <dynamic>[];
+          setState(() {
+            isSearchingChat = false;
+            chatHistory.add({
+              'sender': 'system',
+              'text': '${localResult['message'] ?? 'Extracted the identifier.'}\n\n'
+                  'Unique ID column: $derivedColumn (first column)\n'
+                  'Source column: $sourceColumn\n'
+                  'Rows written: ${resultRows.length}\n'
+                  'Duplicate extracted IDs: ${duplicateValues.isEmpty ? 'none' : duplicateValues.take(10).join(', ')}\n'
+                  'Source mutated: No$sheetNote',
+            });
+          });
+          return;
+        }
+
         if (action == 'synthetic_column') {
           final sheetName = localResult['sheetName']?.toString();
           final columnName = localResult['generated_column']?.toString();

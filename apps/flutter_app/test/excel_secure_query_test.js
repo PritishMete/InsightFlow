@@ -139,6 +139,20 @@ async function run() {
   );
   assert.strictEqual(notFound.diagnostics.identifier_resolution, 'not_found');
 
+  // URL/path identifiers are materialized as the first column of a protected
+  // output operation, while the source matrix remains unchanged.
+  const links = await execute([
+    ['product_name', 'product_link', 'brand_name'],
+    ['A', 'shirts/brand/item/18427366/buy', 'Brand'],
+    ['B', 'x\\brand\\item\\67890?ref=1', 'Brand'],
+    ['C', 'https://example.test/item/abc-777#details', 'Brand'],
+  ], 'Scan product_link and extract the product ID from each path. Handle slash-separated links and suggest it as a candidate primary key.');
+  assert.strictEqual(links.success, true);
+  assert.strictEqual(links.operation.action, 'extract_identifier');
+  assert.deepStrictEqual(links.operation.columns, ['product_id', 'product_name', 'brand_name']);
+  assert.deepStrictEqual(links.operation.rows.map(row => row[0]), ['18427366', '67890', '777']);
+  assert.strictEqual(links.operation.source_mutated, false);
+
   // Read-only guarantee: input worksheet matrix is unchanged.
   assert.deepStrictEqual(rows, original);
   assert.ok(!source.includes('fetch('));
