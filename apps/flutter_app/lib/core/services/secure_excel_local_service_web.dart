@@ -21,11 +21,12 @@ class SecureExcelLocalService {
 
   static bool supportsQuery(String text) {
     final lower = text.trim().toLowerCase();
-    final hasCheckVerb = RegExp(r'\b(?:check|inspect|find|show|report|identify)\b').hasMatch(lower);
+    final hasCheckVerb = RegExp(r'\b(?:scan|check|inspect|find|show|report|identify)\b').hasMatch(lower);
     final hasMissing = RegExp(r'\b(?:missing|null|blank|empty)\b').hasMatch(lower);
     final hasDuplicate = RegExp(r'\b(?:duplicate|duplicates|duplicated)\b').hasMatch(lower);
     final hasIdentifierReference = RegExp(r'\b(?:restaurant\s*ids?|restaurant[_ ]?identifier|duplicates?\s+[a-z0-9_]+\s+(?:values?|ids?))\b').hasMatch(lower);
-    if (hasCheckVerb && (hasMissing || hasDuplicate) && (hasMissing || hasIdentifierReference)) return true;
+    final hasKeySuggestion = RegExp(r'\b(?:primary\s+key|candidate\s+keys?|key\s+options?|dedup(?:lication)?|remove\s+duplicates?)\b').hasMatch(lower);
+    if (hasCheckVerb && (hasMissing || hasDuplicate || hasKeySuggestion) && (hasMissing || hasIdentifierReference || hasKeySuggestion)) return true;
     final hasCount = RegExp(r'\b(?:count|how many|number of)\b').hasMatch(lower);
     final hasFilteredCount = hasCount &&
         RegExp(r'\b(?:male|female|man|woman|men|women)\b').hasMatch(lower) &&
