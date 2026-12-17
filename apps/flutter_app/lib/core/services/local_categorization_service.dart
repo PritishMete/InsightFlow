@@ -1,15 +1,8 @@
 // lib/core/services/local_categorization_service.dart
 // Secure-local categorization and currency conversion.
-// The workbook rows NEVER leave the device. NVIDIA NIM is used only by the
-// metadata-only /agentic_command planner to understand the user's request;
-// this service executes the returned plan locally.
-import 'dart:convert';
-import 'package:http/http.dart' as http;
+// Workbook text is handled in-process, including unresolved categories.
 import 'currency_registry.dart';
-import 'local_llm_service.dart';
-import '../config/backend_origin.dart';
-
-final String _backend = insightFlowBackendOrigin;
+import 'public_currency_rates.dart';
 
 class LocalCategorizationResult {
   final List<List<dynamic>> rows;
@@ -29,7 +22,6 @@ class LocalCategorizationResult {
 }
 
 class LocalCategorizationService {
-  static LocalLlmProvider? localLlmProvider = createLocalLlmProvider();
 
   static String _normalizeCellText(dynamic value) {
     final text = value?.toString() ?? '';
@@ -156,17 +148,6 @@ class LocalCategorizationService {
 
   static bool _looksMoneyHeader(String header) => RegExp(r'\b(currency|price|amount|cost|fare|salary|revenue|sales|income|budget|fee|charge|value|pay|payment)\b', caseSensitive: false).hasMatch(header);
 
-  static Future<double> _rate(String from, String to) async {
-    if (from == to) return 1.0;
-    final uri = Uri.parse('$_backend/currency/rates?base=${Uri.encodeComponent(from)}&target=${Uri.encodeComponent(to)}');
-    final res = await http.get(uri).timeout(const Duration(seconds: 15));
-    if (res.statusCode < 200 || res.statusCode >= 300) throw Exception('Exchange-rate service returned HTTP ${res.statusCode}.');
-    final body = jsonDecode(res.body);
-    final rate = body is Map ? body['rate'] : null;
-    if (rate is num) return rate.toDouble();
-    throw Exception('No $from→$to exchange rate is available.');
-  }
-
   static String _booleanCategory(String v) {
     final x = v.trim().toLowerCase();
     String compact = x;
@@ -255,43 +236,7 @@ class LocalCategorizationService {
     return null;
   }
 
-  static String _inferSemanticType(String header, List<String> values, {String userText = ''}) {
-    final normalized = _norm(header).replaceAll(' ', '');
-    final request = _norm(userText).replaceAll(' ', '');
-    if (normalized.contains('country') || {'nation', 'countryname'}.contains(normalized)) return 'country';
-    if (normalized.contains('region') || {'area', 'zone', 'territory'}.contains(normalized)) return 'region';
-    if (normalized.contains('city') || {'town', 'cityname'}.contains(normalized)) return 'city';
-    if (normalized.contains('gender') || {'sex', 'gendercode'}.contains(normalized)) return 'gender';
-    if (normalized == 'bool' || normalized == 'boolean' || normalized == 'flag' || normalized == 'binary' || normalized.startsWith('is') || normalized.startsWith('has') || normalized.endsWith('flag')) return 'boolean';
-    if (normalized.contains('review') || normalized.contains('comment') || normalized.contains('feedback') || request.contains('sentiment')) return 'sentiment';
-    if (_looksMoneyHeader(header) || values.any((v) => _currencyFromText(v) != null)) return 'currency';
-    return 'categorical';
-  }
-
-  static Map<String, String> _applyLlmMappings(
-    List<String> values,
-    List<LocalLlmMapping> mappings,
-  ) {
-    final out = <String, String>{};
-    final allowed = values.toSet();
-    for (final mapping in mappings) {
-      if (!allowed.contains(mapping.source)) continue;
-      if (mapping.confidence < 0.8) continue;
-      final canonical = mapping.canonical.trim();
-      if (canonical.isEmpty) continue;
-      out[mapping.source] = canonical;
-    }
-    return out;
-  }
-
   static String _title(String s) => s.trim().split(RegExp(r'\s+')).where((x)=>x.isNotEmpty).map((x)=>x[0].toUpperCase()+x.substring(1).toLowerCase()).join(' ');
-
-  static bool _isNumericColumn(List<dynamic> values) {
-    final nonEmpty=values.where((v)=>v!=null && v.toString().trim().isNotEmpty).toList();
-    if (nonEmpty.isEmpty) return false;
-    final good=nonEmpty.where((v)=>_amount(v)!=null).length;
-    return good/nonEmpty.length >= .9;
-  }
 
   static Future<LocalCategorizationResult> execute({required List<List<dynamic>> sourceRows, required List<String> sourceColumns, required bool allColumns, required String? targetCurrency, String userText = ''}) async {
     if (sourceRows.isEmpty) throw Exception('No local dataset is loaded.');
@@ -337,7 +282,7 @@ class LocalCategorizationService {
 
     // A Currency column can supply the source code for a numeric amount column.
     final currencyColIndex=headers.indexWhere((h)=>RegExp(r'\b(currency|currency code|ccy)\b',caseSensitive:false).hasMatch(h));
-    final rateCache=<String,double>{};
+    Map<String, double>? rates;
 
     // Transform selected columns in place so the result sheet keeps the
     // original dataset shape instead of adding companion category columns.
@@ -387,54 +332,7 @@ class LocalCategorizationService {
           }
         }
         messages.add("Categorized '$header' locally using high-confidence rules.");
-        final unresolved = vals.where((v) => !mapping.containsKey(v)).toList();
-        if (unresolved.isNotEmpty && localLlmProvider != null && targetCurrency == null) {
-          try {
-            final semanticType = _inferSemanticType(header, vals, userText: userText);
-            final llmMappings = await localLlmProvider!.categorizeValues(
-              semanticType: semanticType,
-              values: unresolved,
-              instruction: userText,
-            );
-            final accepted = _applyLlmMappings(unresolved, llmMappings);
-            if (accepted.isNotEmpty) {
-              for (var r = 1; r < out.length; r++) {
-                if (idx < out[r].length) {
-                  final current = out[r][idx]?.toString() ?? '';
-                  if (accepted.containsKey(current)) {
-                    out[r][idx] = accepted[current];
-                  }
-                }
-              }
-              messages.add("Refined '$header' with local LLM assistance.");
-            }
-          } catch (_) {}
-        }
         continue;
-      }
-      final unresolved = currentValues.where((value) => value.trim().isNotEmpty).toList();
-      if (localLlmProvider != null && unresolved.isNotEmpty && targetCurrency == null) {
-        try {
-          final semanticType = _inferSemanticType(header, unresolved, userText: userText);
-          final llmMappings = await localLlmProvider!.categorizeValues(
-            semanticType: semanticType,
-            values: unresolved,
-            instruction: userText,
-          );
-          final accepted = _applyLlmMappings(unresolved, llmMappings);
-          if (accepted.isNotEmpty) {
-            for (var r = 1; r < out.length; r++) {
-              if (idx < out[r].length) {
-                final current = out[r][idx]?.toString() ?? '';
-                if (accepted.containsKey(current)) {
-                  out[r][idx] = accepted[current];
-                }
-              }
-            }
-            messages.add("Categorized '$header' using local LLM assistance.");
-            continue;
-          }
-        } catch (_) {}
       }
       if (targetCurrency!=null && moneyHeader) {
         final headerSource=_headerCurrency(header);
@@ -449,17 +347,21 @@ class LocalCategorizationService {
           }
           if (source==null) continue;
           source=source.toUpperCase();
-          final key='$source->$targetCurrency';
-          double? rate=rateCache[key];
-          if (rate == null) {
-            rate = await _rate(source,targetCurrency!);
-            rateCache[key] = rate;
+          var rate = 1.0;
+          if (source != targetCurrency) {
+            rates ??= await publicCurrencyRates();
+            final base = rates[source];
+            final target = rates[targetCurrency];
+            if (base == null || target == null) {
+              throw StateError('Exchange rate unavailable. No conversion was applied.');
+            }
+            rate = target / base;
           }
           out[r][idx]=double.parse((amount*rate).toStringAsFixed(2));
           converted++;
         }
         if (!convertedCols.contains(header)) convertedCols.add(header);
-        numberFormats[header] = currencyNumberFormatForCode(targetCurrency!);
+        numberFormats[header] = currencyNumberFormatForCode(targetCurrency);
         messages.add("Converted '$header' to $targetCurrency locally.");
         continue;
       }
@@ -516,21 +418,6 @@ class LocalCategorizationService {
       if (p > n && p > 0) return 'Positive';
       return 'Neutral';
     };
-    if (localLlmProvider != null) {
-      try {
-        final reviews = reviewRows.map((e) => e['review'].toString()).toList();
-        final llmLabels = await localLlmProvider!.analyzeSentiment(
-          reviews: reviews,
-          instruction: 'Classify each review as Positive, Neutral, Negative, or Mixed.',
-        );
-        for (final label in llmLabels) {
-          if (label.index >= 0 && label.index < reviews.length) {
-            final sentiment = {'Positive', 'Neutral', 'Negative', 'Mixed'}.contains(label.sentiment) ? label.sentiment : fallback(reviews[label.index]);
-            labels[label.index] = sentiment;
-          }
-        }
-      } catch (_) {}
-    }
     for (final row in reviewRows) {
       final idx = row['index'] as int;
       labels.putIfAbsent(idx, () => fallback(row['review']?.toString() ?? ''));

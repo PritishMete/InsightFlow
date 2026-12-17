@@ -315,6 +315,7 @@ void _logResult({
   required bool success,
   required double confidence,
 }) {
+  if (secureLocalOnly) return;
   unawaited(http.post(
     Uri.parse("$_backendUrl/log_result"),
     headers: {"Content-Type": "application/json"},
@@ -335,6 +336,7 @@ Future<bool> submitCorrection({
   required String correctIntent,
   Map<String, dynamic>? slots,
 }) async {
+  if (secureLocalOnly) return false;
   try {
     final res = await http.post(
       Uri.parse("$_backendUrl/add_training"),

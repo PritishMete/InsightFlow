@@ -32,7 +32,6 @@ import '../../core/navigation/refresh_navigation.dart';
 import '../../core/services/file_upload_handler.dart';
 import '../../core/services/local_pipeline_service.dart';
 import '../../core/services/secure_excel_local_service.dart';
-import '../../core/security/outbound_privacy_guard.dart';
 import '../../core/security/privacy_mode.dart';
 import '../../models/transformation_result.dart';
 
@@ -54,15 +53,6 @@ const List<Map<String, String>> kAllMetricOps = [
   {'id': 'min', 'label': 'MIN'},
   {'id': 'max', 'label': 'MAX'},
 ];
-
-class _FilterPlannerPrivacyContext {
-  final String sanitizedQuery;
-  final Map<String, String> valuePlaceholders;
-  const _FilterPlannerPrivacyContext({
-    required this.sanitizedQuery,
-    required this.valuePlaceholders,
-  });
-}
 
 /// Decodes a backend HTTP response body as JSON, turning failure modes that
 /// used to surface as a bare `FormatException: Unexpected end of input (at
@@ -1138,7 +1128,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         );
       }
     } catch (e) {
-      debugPrint('[location_agent] $e');
+      debugPrint('[location_agent] ${e.runtimeType}');
     } finally {
       _locationPromptBusy = false;
     }
@@ -1514,8 +1504,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     );
   }
 
-  // Base URL for /smart_query — same backend as /agentic_command and
-  // /parse_command, just a different route (see main.py + query_router.py).
+  // Local workbook planning does not use the managed smart-query endpoint.
   static final String _backendBaseUrl = insightFlowBackendOrigin;
   static final String _smartQueryUrl = "$_backendBaseUrl/smart_query";
   static final String _sentimentUrl =
@@ -1523,10 +1512,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
   static const Duration _sentimentRequestTimeout = Duration(minutes: 4);
 
   Map<String, dynamic>? _buildResilientFilterPlan(String text) {
-    // Emergency client-side fallback for the common filter grammar. The normal
-    // path is still /agentic_filter_plan; this exists only so a transient
-    // backend timeout can never hand a filter request to the slow general
-    // agent and leave the UI in "Processing".
+    // Extra local aliases for restaurant and rating requests.
     if (detectedHeaders.isEmpty) return null;
 
     String normalize(dynamic value) => value
@@ -1653,85 +1639,6 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     return {'intent': 'filter', 'logic': 'AND', 'filters': filters};
   }
 
-  bool _looksLikePlannerValue(String value) {
-    final text = value.trim();
-    if (text.length < 2 || text.length > 80) return false;
-    if (double.tryParse(text.replaceAll(',', '')) != null) return false;
-    if (RegExp(r'^\d{1,4}(?:[./-]\d{1,4}){1,3}$').hasMatch(text)) return false;
-    final lower = text.toLowerCase();
-    return lower != 'yes' &&
-        lower != 'no' &&
-        lower != 'true' &&
-        lower != 'false' &&
-        RegExp(r'[a-zA-Z]').hasMatch(text);
-  }
-
-  Future<_FilterPlannerPrivacyContext?> _buildFilterPlannerPrivacyContext(
-    String query,
-  ) async {
-    final rawData = await _fetchSourceData();
-    if (rawData == null) return null;
-    try {
-      final List<dynamic> parsed = decodeSourceMatrix(rawData);
-      if (parsed.isEmpty || parsed.first is! List) return null;
-
-      final headerRow = List<dynamic>.from(
-        parsed.first,
-      ).map((e) => e.toString().trim()).toList();
-      if (headerRow.isEmpty) return null;
-
-      final candidates = <String>{};
-      for (
-        var rowIndex = 1;
-        rowIndex < parsed.length && candidates.length < 250;
-        rowIndex++
-      ) {
-        final row = parsed[rowIndex];
-        if (row is! List) continue;
-        for (
-          var colIndex = 0;
-          colIndex < row.length && candidates.length < 250;
-          colIndex++
-        ) {
-          final value = row[colIndex]?.toString().trim() ?? '';
-          if (value.isEmpty || !_looksLikePlannerValue(value)) continue;
-          candidates.add(value);
-        }
-      }
-
-      final placeholderToValue = <String, String>{};
-      var placeholderIndex = 1;
-      final orderedCandidates = candidates.toList()
-        ..sort((a, b) => b.length.compareTo(a.length));
-      var sanitizedQuery = query;
-      for (final candidate in orderedCandidates) {
-        final placeholder =
-            'ENTITY_${placeholderIndex.toString().padLeft(3, '0')}';
-        final pattern = RegExp(
-          r'(?<!\w)' + RegExp.escape(candidate) + r'(?!\w)',
-          caseSensitive: false,
-        );
-        if (!pattern.hasMatch(sanitizedQuery)) continue;
-        sanitizedQuery = sanitizedQuery.replaceAll(pattern, placeholder);
-        placeholderToValue[placeholder] = candidate;
-        placeholderIndex++;
-      }
-
-      if (sanitizedQuery == query && placeholderToValue.isEmpty) {
-        return _FilterPlannerPrivacyContext(
-          sanitizedQuery: query,
-          valuePlaceholders: const <String, String>{},
-        );
-      }
-      return _FilterPlannerPrivacyContext(
-        sanitizedQuery: sanitizedQuery,
-        valuePlaceholders: placeholderToValue,
-      );
-    } catch (_) {
-      return null;
-    }
-  }
-
   String _applyRankingLimit(
     String query,
     RankingLimitChoice choice,
@@ -1818,7 +1725,6 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     final left = comparison == null ? -1 : header(comparison[1]!);
     final right = comparison == null ? -1 : header(comparison[3]!);
     final compareColumns = left >= 0 && right >= 0;
-    final privacyContext = compareColumns ? null : await _buildFilterPlannerPrivacyContext(text);
     Map<String, dynamic>? plan;
     if (compareColumns) {
       plan = {
@@ -1831,45 +1737,27 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           },
         ],
       };
-    } else if (privacyContext != null) {
+    } else {
       final response = await parseAgenticFilterPlan(
-        requestHeaders: _plannerHeaders,
-        userText: privacyContext.sanitizedQuery,
+        userText: text,
         availableColumns: detectedHeaders,
       );
-      if (response['success'] == true && response['plan'] is Map) {
-        plan = Map<String, dynamic>.from(response['plan'] as Map);
-        plan = Map<String, dynamic>.from(
-          OutboundPrivacyGuard.remapValues(
-                plan,
-                privacyContext.valuePlaceholders,
-              )
-              as Map,
-        );
-      } else {
-        // Never fall through to the general agent for a request that already
-        // looks like a row filter. That was the source of the apparent
-        // "Processing" hang when the dedicated planner was slow/unavailable.
-        plan = _buildResilientFilterPlan(text);
-        if (plan == null) {
-          return _reportLocalFilterFailure(
-            response['error']?.toString() ??
-                'The generic filter planner is unavailable.',
-          );
-        }
+      if (response['needsClarification'] == true) {
+        return _reportLocalFilterFailure(response['error'] as String);
       }
-    } else {
-      plan = _buildResilientFilterPlan(text);
+      plan = response['plan'] as Map<String, dynamic>? ?? _buildResilientFilterPlan(text);
       if (plan == null) {
+        if (!RegExp(r'\b(filter|where|having)\b').hasMatch(lower)) return false;
         return _reportLocalFilterFailure(
-          'The generic filter planner is unavailable.',
+          'Please specify an exact column and condition, like Sales above 100.',
         );
       }
     }
 
     if (plan['intent'] != 'filter') return false;
     final logic = (plan['logic']?.toString() ?? 'AND').toUpperCase();
-    final wantsOr = RegExp(r'\bor\b').hasMatch(lower);
+    final namedPlan = plan['exactColumns'] == true;
+    final wantsOr = !namedPlan && RegExp(r'\bor\b').hasMatch(lower);
     if (!const {'AND', 'OR'}.contains(logic) ||
         (wantsOr && RegExp(r'\band\b').hasMatch(lower))) {
       return _reportLocalFilterFailure('Please separate mixed filter conditions.');
@@ -2007,21 +1895,6 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     return parts.isEmpty ? 'Filtered_Result' : parts.join('_');
   }
 
-  Future<Map<String, String>> _plannerHeaders() async {
-    final workingCopy = widget.managedWorkingCopyId?.trim();
-    final dataset = widget.managedDatasetId?.trim();
-    if (workingCopy != null && workingCopy.isNotEmpty) {
-      return supabaseAuthHeaders(resourceId: workingCopy);
-    }
-    if (dataset != null && dataset.isNotEmpty) {
-      return supabaseAuthHeaders(resourceId: dataset);
-    }
-    final sheet = selectedSourceSheet ?? activeSheetName;
-    if (dataSourceMode == DataSourceMode.uploadedFile) return supabaseAuthHeaders();
-    final id = await getWorkbookDatasetId(sheet);
-    return supabaseAuthHeaders(resourceId: id?.isNotEmpty == true ? id : sheet);
-  }
-
   Future<void> _runSalesRequest(String query, ReportIntent intent) async {
     var answer = 'No worksheet was created.';
     try {
@@ -2101,9 +1974,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     );
     if (localSecureHandled) return;
 
-    // NVIDIA NIM is the primary natural-language planner. It receives only the
-    // user query + detected column names; the workbook rows stay local. The
-    // returned structured predicates are validated and executed locally.
+    // Parse conditions in the task pane, including any private literals.
     final bool localFilterHandled = await _tryExecuteLocalNaturalFilterQuery(
       query,
     );
@@ -2130,18 +2001,11 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
 
     if (isCategorizationQuery) {
       final parsed = await parseAgenticCommand(
-        requestHeaders: _plannerHeaders,
         userText: query,
         availableColumns: detectedHeaders,
         availableSheets: availableSheets,
       );
       final String action = (parsed["action"] ?? "categorize").toString();
-      final double confidence = (parsed["confidence"] is num)
-          ? (parsed["confidence"] as num).toDouble()
-          : 0.0;
-      debugPrint(
-        "[agentic_command] categorization action=$action confidence=$confidence raw=$parsed",
-      );
       await _dispatchParsedOperation(
         action == "unknown" ? "categorize" : action,
         action == "unknown"
@@ -2158,7 +2022,6 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     }
 
     final parsed = await parseAgenticCommand(
-      requestHeaders: _plannerHeaders,
       userText: query,
       availableColumns: detectedHeaders,
       availableSheets: availableSheets,
@@ -2169,20 +2032,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         ? (parsed["confidence"] as num).toDouble()
         : 0.0;
 
-    // DEBUG: leave this in temporarily to confirm routing while testing —
-    // remove once you've verified classification is reliable.
-    debugPrint(
-      "[agentic_command] action=$action confidence=$confidence raw=$parsed",
-    );
-
     if (action != "unknown" && action.isNotEmpty && confidence >= 0.4) {
-      // Fast path — no file upload needed, the backend already told us
-      // exactly what to do. _dispatchParsedOperation itself decides
-      // between the legacy Excel-side executors (pivot/filter/dedupe/...)
-      // and the generic Enterprise Transformation Engine path — every
-      // confidently-classified action is accepted here, not just a fixed
-      // set of names, so new backend transformations work without any
-      // Flutter change.
       await _dispatchParsedOperation(action, parsed);
       return;
     }
@@ -2233,12 +2083,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       return;
     }
 
-    // Anything else — most likely an analytical QUESTION (e.g. "compare
-    // revenue between new and returning customers") rather than a direct
-    // sheet operation. Route through /smart_query: it uploads the current
-    // data and lets query_router.py's LLM decide SQL vs. operation, running
-    // a real DuckDB query for the former instead of just asking the user
-    // to rephrase.
+    // Unsupported local questions stop at the secure-mode guard.
     await _executeSmartQuery(query);
   }
 
@@ -3475,7 +3320,6 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       ).hasMatch(lower);
       if (secureLocalOnly && isCategorizationQuery) {
         final parsed = await parseAgenticCommand(
-          requestHeaders: _plannerHeaders,
           userText: userText,
           availableColumns: detectedHeaders,
           availableSheets: availableSheets,
@@ -3504,7 +3348,6 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       ).hasMatch(lower);
       if (explicitPivotQuery) {
         final parsedPivot = await parseAgenticCommand(
-          requestHeaders: _plannerHeaders,
           userText: userText,
           availableColumns: detectedHeaders,
           availableSheets: availableSheets,
