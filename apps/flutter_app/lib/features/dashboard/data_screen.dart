@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../core/auth/authenticated_http.dart';
+import 'primary_key_answer.dart';
 import '../../core/config/backend_origin.dart';
 import '../../core/interop/excel_mutation_authorization.dart';
 import '../../core/auth/supabase_auth_service.dart';
@@ -2830,7 +2831,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           .where((v) => v != null && v.toString().trim().isNotEmpty)
           .toList();
       final normalized = present.map((v) => v.toString().trim()).toList();
-      final unique = normalized.toSet().length;
+      final unique = normalized.map((s) => s.toLowerCase()).toSet().length;
       final low = name.toLowerCase();
       String role;
       if (geoHints.hasMatch(low)) {
@@ -2947,6 +2948,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         )
         .map((c) => c['column'])
         .toList();
+    final keyOptions = scanKeyOptions(schema, data);
     final grain =
         'One row per observed record in the scanned worksheet.' +
         (primaryKeys.isNotEmpty
@@ -2960,6 +2962,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       },
       'schema': schema,
       'primary_key_candidates': primaryKeys,
+      'duplicate_key_options': keyOptions,
       'foreign_key_candidates': foreignKeys,
       'relationships': [
         'Relationships to other tables cannot be verified from one scanned worksheet.',
@@ -3596,6 +3599,17 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
               : const <dynamic>[];
           final options = keyOptions.whereType<Map>().toList();
           final recommended = options.where((o) => o['recommended'] == true);
+          final brief = isSimpleKeyQuestion(userText);
+          if (brief) {
+            setState(() {
+              isSearchingChat = false;
+              chatHistory.add({
+                'sender': 'system',
+                'text': keyAnswer(options, operation['row_count'] as int),
+              });
+            });
+            return;
+          }
           final keyText = options.map((o) =>
               "\n${o['label']}: ${o['duplicate_groups']} repeated IDs across "
               "${o['duplicate_rows']} rows, ${o['missing_rows']} missing.").join();
@@ -6306,7 +6320,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           chatFilteredHeaders = cleanHeaders;
         });
         if (kIsWeb && dataSourceMode != DataSourceMode.uploadedFile) {
-          await _syncQualityReport(analysisData!);
+          await _syncQualityReport(analysisData!, afterScan: true);
         }
         return;
       }
@@ -6356,7 +6370,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       // Automatically create/update the Quality_Report worksheet immediately
       // after every successful scan. This is awaited so the report cannot be
       // silently skipped when the Office/Excel bridge is still busy.
-      await _syncQualityReport(decoded);
+      await _syncQualityReport(decoded, afterScan: true);
     } catch (e) {
       if (!mounted) return;
       if (isManagedDatasetSession && analysisData == null) {
@@ -6384,7 +6398,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
   // this fires there is normally no AiReport yet — the sheet gets rewritten
   // with just the overview section until "Generate Report" is run and/or
   // the export button is pressed, at which point the full sections appear.
-  Future<void> _syncQualityReport(Map<String, dynamic> decoded) async {
+  Future<void> _syncQualityReport(Map<String, dynamic> decoded, {bool afterScan = false}) async {
     try {
       final payloadMap = await _buildQualityReportPayload(
         rawDecoded: decoded,
@@ -6403,6 +6417,14 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           qualityReportSheetName =
               result['sheet']?.toString() ?? 'Quality_Report';
           qualityReportExportError = null;
+          if (afterScan && isRunningInsideOffice && !isManagedDatasetSession) {
+            final profile = payloadMap['dataUnderstandingProfile'] as Map;
+            chatHistory.add({
+              'sender': 'system',
+              'text': scanKeyAnswer(profile),
+            });
+            selectedView = 'NEURAL_CHAT';
+          }
         });
       }
     } catch (e) {
