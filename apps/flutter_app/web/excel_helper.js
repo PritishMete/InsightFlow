@@ -227,34 +227,41 @@ async function establishInsightFlowSourceFromActiveWorksheet() {
     }
 }
 
+async function _resolveScannedSource(context) {
+    const workbook = context.workbook;
+    const setting = workbook.settings.getItemOrNullObject("InsightFlow.SourceWorksheet");
+    setting.load(["value", "isNullObject"]);
+    await context.sync();
+    if (setting.isNullObject || !setting.value) return null;
+    const source = _parseInsightFlowSourceSetting(setting.value);
+    if (!source || !source.name) return null;
+
+    let sheet = null;
+    if (source.id) {
+        sheet = workbook.worksheets.getItemOrNullObject(String(source.id));
+        sheet.load(["name", "id", "isNullObject"]);
+        await context.sync();
+        if (sheet.isNullObject) sheet = null;
+    }
+    if (!sheet && source.name) {
+        sheet = workbook.worksheets.getItemOrNullObject(String(source.name));
+        sheet.load(["name", "id", "isNullObject"]);
+        await context.sync();
+        if (sheet.isNullObject) return null;
+    }
+    if (_isGeneratedInsightFlowWorksheet(sheet.name)) return null;
+
+    return {source, sheet};
+}
+
 async function getInsightFlowSourceData(linkQuery) {
     await window.waitForOfficeReady();
     if (typeof Excel === "undefined") return null;
     try {
         return await Excel.run(async function(context) {
-            const workbook = context.workbook;
-            const setting = workbook.settings.getItemOrNullObject("InsightFlow.SourceWorksheet");
-            setting.load(["value", "isNullObject"]);
-            await context.sync();
-            if (setting.isNullObject || !setting.value) return null;
-            const source = _parseInsightFlowSourceSetting(setting.value);
-            if (!source || !source.name) return null;
-
-            let sheet = null;
-            if (source.id) {
-                sheet = workbook.worksheets.getItemOrNullObject(String(source.id));
-                sheet.load(["name", "id", "isNullObject"]);
-                await context.sync();
-                if (sheet.isNullObject) sheet = null;
-            }
-            if (!sheet && source.name) {
-                sheet = workbook.worksheets.getItemOrNullObject(String(source.name));
-                sheet.load(["name", "id", "isNullObject"]);
-                await context.sync();
-                if (sheet.isNullObject) return null;
-            }
-            if (_isGeneratedInsightFlowWorksheet(sheet.name)) return null;
-
+            const resolved = await _resolveScannedSource(context);
+            if (!resolved) return null;
+            const {source, sheet} = resolved;
             if (linkQuery) {
                 const range = source.rangeAddress
                     ? sheet.getRange(String(source.rangeAddress).split("!").pop())
@@ -329,7 +336,7 @@ function _normaliseMatrix(matrix) {
     });
 }
 
-async function _getLargestTableRange(context, sheet) {
+async function _getLargestTableRange(context, sheet, metadataOnly = false) {
     try {
         const tables = sheet.tables;
         tables.load("items/name");
@@ -360,6 +367,7 @@ async function _getLargestTableRange(context, sheet) {
             }
         }
         if (!best) return null;
+        if (metadataOnly) return best;
 
         const values = await _readRangeValuesChunked(context, best, best.rowCount, best.columnCount);
         if (!_isMeaningfulMatrix(values)) return null;
@@ -2314,6 +2322,47 @@ async function jsExecuteLocalFilterQuery(optionsJson) {
 
 window.jsExecuteLocalFilterQuery = jsExecuteLocalFilterQuery;
 
+async function _prepareKeyOutput(context, opts) {
+    const resolved = await _resolveScannedSource(context);
+    const keys = opts.keyColumns;
+    if (!opts.createOnly || !resolved || resolved.sheet.name !== opts.keySheet ||
+        !Array.isArray(keys) || !keys.length) throw Error("Source changed. Scan again.");
+    const {source, sheet} = resolved;
+    const range = source.rangeAddress
+        ? sheet.getRange(String(source.rangeAddress).split("!").pop())
+        : await _getLargestTableRange(context, sheet, true) || sheet.getUsedRange(true);
+    range.load(["rowCount", "columnCount"]);
+    const header = range.getRow(0);
+    header.load("values");
+    await context.sync();
+    if (range.columnCount >= 16384 || range.rowCount !== opts.keyRowCount + 1)
+        throw Error("Source size changed or contains blank rows. Check the range and rescan.");
+    const names = header.values[0].map(v => String(v).trim());
+    const columns = [];
+    for (const key of keys) {
+        const index = names.indexOf(key);
+        if (index < 0 || names.lastIndexOf(key) !== index) throw Error("Key column changed. Rescan.");
+        columns.push(await _readRangeValuesChunked(context, range.getColumn(index), range.rowCount, 1));
+    }
+    const seen = new Set(), rows = [];
+    for (let i = 1; i < range.rowCount; i++) {
+        const parts = columns.map(c => String(c[i][0] ?? "").trim());
+        if (parts.some(v => !v)) throw Error("Missing key at source row " + (i + 1) + ". Rescan.");
+        // Escape literal separators so different tuples cannot collapse into one ID.
+        const value = parts.length === 1 ? parts[0] :
+            parts.map((v, j) => j === parts.length - 1 ? v :
+                v.replace(/%/g, "%25").replace(/-/g, "%2D")).join("-");
+        if (value.length > 32767 || seen.has(value.toLowerCase()))
+            throw Error("Duplicate or oversized key at source row " + (i + 1) + ". Rescan.");
+        seen.add(value.toLowerCase());
+        rows.push([value]);
+    }
+    const base = keys.length === 1 ? "Primary Key" : "Composite Key";
+    let label = base;
+    for (let n = 2; names.some(v => v.toLowerCase() === label.toLowerCase()); n++) label = base + " " + n;
+    return {range, rows, label};
+}
+
 async function jsWriteQueryResultToSheet(optionsJson) {
     await window.waitForOfficeReady();
     if (typeof Excel === "undefined") {
@@ -2328,8 +2377,8 @@ async function jsWriteQueryResultToSheet(optionsJson) {
     }
 
     const columns = Array.isArray(opts.columns) ? opts.columns : [];
-    const rows = Array.isArray(opts.rows) ? opts.rows : [];
-    if (columns.length === 0) {
+    let rows = Array.isArray(opts.rows) ? opts.rows : [];
+    if (!opts.keyColumns && columns.length === 0) {
         return { success: false, processedRows: 0, error: "No columns to write." };
     }
 
@@ -2363,7 +2412,12 @@ async function jsWriteQueryResultToSheet(optionsJson) {
         // Only link values cross into the task pane. Excel copies the rest.
         const ref = opts.extractionSource;
         let original = null;
-        if (ref) {
+        if (opts.keyColumns) {
+            const output = await _prepareKeyOutput(context, opts);
+            original = output.range;
+            rows = output.rows;
+            columns.splice(0, columns.length, output.label);
+        } else if (ref) {
             if (!opts.createOnly || !ref.sheetId || !ref.address || ref.width >= 16384) {
                 throw new Error("Cannot prepend an ID to this range. Select a narrower source and rescan.");
             }
@@ -2416,7 +2470,7 @@ async function jsWriteQueryResultToSheet(optionsJson) {
 
         const outSheet = workbook.worksheets.add(sheetName);
         if (original) {
-            const destination = outSheet.getRangeByIndexes(0, 1, rows.length + 1, ref.width);
+            const destination = outSheet.getRangeByIndexes(0, 1, rows.length + 1, opts.keyColumns ? original.columnCount : ref.width);
             destination.copyFrom(original, "Values");
             destination.copyFrom(original, "Formats");
         }

@@ -236,6 +236,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       'sender':'system',
       'text':selectedKey == null ? keyAnswer(options, rows) : 'Selected key: $selectedKey.',
       'keyOptions':options,
+      'keyRowCount':rows,
     };
     chatHistory.add(activeKeyMessage!);
   }
@@ -250,6 +251,42 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           ? "$label needs review. Data rows (header = 1): ${option['conflicts'].join(', ')}. No changes made."
           : 'Selected key: $label.';
     });
+  }
+
+  bool creatingKeySheet = false;
+
+  Future<void> createKeySheet() async {
+    final message = activeKeyMessage;
+    final label = selectedKey;
+    if (creatingKeySheet || message == null || label == null ||
+        keySource != selectedSourceSheet || keySource == null) return;
+    final option = (message['keyOptions'] as List).firstWhere((o) => o['label'] == label);
+    if (option['recommended'] != true || option['kind'] == 'derived_url_identifier') return;
+    final request = json.encode({
+      'targetSheetName': 'Keyed_Data',
+      'createOnly': true,
+      'keySheet': keySource,
+      'keyRowCount': message['keyRowCount'],
+      'keyColumns': option['columns'],
+    });
+    setState(() => creatingKeySheet = true);
+    try {
+      final result = await _withWorksheetCreationAuthorization(
+        () => writeQueryResultToSheet(request),
+      );
+      if (result['success'] != true) {
+        throw result['error'] ?? 'Could not create the worksheet.';
+      }
+      if (!mounted) return;
+      setState(() {
+        message['text'] = 'Created a new worksheet with $label in column A and all original columns after it.';
+      });
+      await refreshWorksheetNames();
+    } catch (error) {
+      if (mounted) showError(error.toString());
+    } finally {
+      if (mounted) setState(() => creatingKeySheet = false);
+    }
   }
 
   List<dynamic> chatFilteredRows = [];

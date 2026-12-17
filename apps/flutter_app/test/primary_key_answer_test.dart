@@ -29,10 +29,14 @@ void main() {
         'dataset_overview': {'rows': rows.length},
       });
       final brief = answer();
-      print(brief);
+      expect(scanKeyOptions(schema, rows).map((o) => o['label']), [
+        'Transaction ID',
+        'Transaction ID + Customer ID',
+        'Transaction ID + Product ID',
+      ]);
       expect(brief, contains('Likely key: Transaction ID'));
       expect(brief, isNot(contains(' + ')));
-      expect(scanKeyOptions(schema, rows).single['conflicts'], [2, 3]);
+      expect(scanKeyOptions(schema, rows).first['conflicts'], [2, 3]);
       expect(brief.split('\n').length, 1);
       expect(isSimpleKeyQuestion('show me primary key'), isTrue);
       expect(isSimpleKeyQuestion('show primary key conflicts'), isFalse);
@@ -43,7 +47,7 @@ void main() {
       schema.first['unique'] = 99999;
       rows[1][0] = null;
       expect(answer(), contains('Review missing values'));
-      expect(scanKeyOptions(schema, rows).single['recommended'], isFalse);
+      expect(scanKeyOptions(schema, rows).first['recommended'], isFalse);
     },
   );
 
@@ -53,7 +57,7 @@ void main() {
         ['Phone Number'],
         ['012'],
         ['123'],
-      ]).single['label'],
+      ]).first['label'],
       'Phone Number',
     );
     expect(
@@ -77,8 +81,18 @@ void main() {
         ['Transaction ID', 'Customer ID'],
         ['a', '1'],
         ['b', '1'],
-      ]).single['label'],
+      ]).first['label'],
       'Transaction ID',
+    );
+  });
+  test('keep singles and optional pairs together', () {
+    expect(
+      optionsForRows([
+        ['Customer ID', 'Phone'],
+        ['C1', '012'],
+        ['C2', '013'],
+      ]).map((o) => o['label']),
+      ['Customer ID', 'Phone', 'Customer ID + Phone'],
     );
   });
   test('validate natural combinations against every row', () {
