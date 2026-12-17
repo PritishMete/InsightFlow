@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../dashboard/data_screen.dart';
+import 'key_picker.dart';
 
 // Height of the scrolling message list only — does NOT include the header,
 // input row, or the "RESULT SLICE" table shown below it. Adjust this one
@@ -136,9 +137,20 @@ class ChatConsole extends StatelessWidget {
       itemCount: state.chatHistory.length,
       itemBuilder: (context, idx) {
         final msg = state.chatHistory[state.chatHistory.length - 1 - idx];
-        return _ChatBubble(
+        final bubble = _ChatBubble(
           text: (msg['text'] ?? '').toString(),
           isUser: msg['sender'] == 'user',
+        );
+        if (!identical(state.activeKeyMessage, msg) ||
+            state.keySource != state.selectedSourceSheet) return bubble;
+        final choices = msg['keyOptions'] as List;
+        if (choices.isEmpty) return bubble;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            bubble,
+            KeyPicker(choices: choices, selectedKey: state.selectedKey, onSelect: state.chooseKey),
+          ],
         );
       },
     );
