@@ -2412,6 +2412,26 @@ async function jsWriteQueryResultToSheet(optionsJson) {
         // Only link values cross into the task pane. Excel copies the rest.
         const ref = opts.extractionSource;
         let original = null;
+        let fillRange;
+        if (opts.fillPatches) {
+            const resolved = await _resolveScannedSource(context);
+            if (!opts.createOnly || !resolved || resolved.sheet.name !== opts.fillSource ||
+                opts.keyColumns || ref) throw Error("Rescan before filling.");
+            const {source, sheet} = resolved;
+            fillRange = source.rangeAddress
+                ? sheet.getRange(String(source.rangeAddress).split("!").pop())
+                : await _getLargestTableRange(context, sheet, true) || sheet.getUsedRange(true);
+            fillRange.load(["rowCount", "columnCount"]);
+            await context.sync();
+            if (fillRange.rowCount !== opts.height || fillRange.columnCount !== columns.length)
+                throw Error("Source size changed. Scan again.");
+            for (const [r, c, v] of opts.fillPatches) {
+                if (!Number.isInteger(r) || !Number.isInteger(c) || r < 1 || r >= opts.height ||
+                    c < 0 || c >= columns.length ||
+                    !(Number.isFinite(v) || (typeof v === "string" && !/^\s*[=+@-]/.test(v))))
+                    throw Error("Invalid local fill.");
+            }
+        }
         if (opts.keyColumns) {
             const output = await _prepareKeyOutput(context, opts);
             original = output.range;
@@ -2469,6 +2489,23 @@ async function jsWriteQueryResultToSheet(optionsJson) {
         await context.sync();
 
         const outSheet = workbook.worksheets.add(sheetName);
+        if (fillRange) {
+            const destination = outSheet.getRangeByIndexes(0, 0, opts.height, columns.length);
+            destination.copyFrom(fillRange, "Values");
+            destination.copyFrom(fillRange, "Formats");
+            // Only patch the approved cells on the copy, in bounded batches.
+            for (let i = 0; i < opts.fillPatches.length; i += CHUNK_ROWS) {
+                for (const [r, c, v] of opts.fillPatches.slice(i, i + CHUNK_ROWS)) {
+                    const cell = destination.getCell(r, c);
+                    if (typeof v === "string") cell.numberFormat = [["@"]];
+                    cell.values = [[v]];
+                }
+                await context.sync();
+            }
+            outSheet.activate();
+            await context.sync();
+            return { success: true, processedRows: opts.height - 1, error: null };
+        }
         if (original) {
             const destination = outSheet.getRangeByIndexes(0, 1, rows.length + 1, opts.keyColumns ? original.columnCount : ref.width);
             destination.copyFrom(original, "Values");

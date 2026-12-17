@@ -1,4 +1,5 @@
 // lib/features/dashboard/data_screen.dart
+import '../neural_chat/local_fill.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -251,6 +252,65 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           ? "$label needs review. Data rows (header = 1): ${option['conflicts'].join(', ')}. No changes made."
           : 'Selected key: $label.';
     });
+  }
+
+  List<FillChoice> fills = [];
+  String? _fillSnapshot;
+  bool filling = false;
+  String fillStatus = '';
+
+  void selectFill(FillChoice column, String method) {
+    setState(() {
+      column.selected = method;
+      fillStatus = '';
+    });
+  }
+
+  Future<void> applyFills() async {
+    final snapshot = _fillSnapshot;
+    final source = keySource;
+    if (filling || snapshot == null || source == null ||
+        source != selectedSourceSheet) return;
+    setState(() => filling = true);
+    try {
+      final matrix = decodeSourceMatrix(snapshot).cast<List>();
+      final patches = <List>[];
+      for (int i = 1; i < matrix.length; i++) {
+        final row = matrix[i];
+        if (row.every((v) => v == null || v.toString().trim().isEmpty)) continue;
+        for (final c in fills) {
+          final v = c.predict(row);
+          if (v != null) patches.add([i, c.index, v]);
+        }
+      }
+      if (patches.isEmpty) throw 'Choose a fill method first.';
+      final request = json.encode({
+        'targetSheetName': 'Filled_Data',
+        'createOnly': true,
+        'fillSource': source,
+        'fillPatches': patches,
+        'height': matrix.length,
+        'columns': matrix.first,
+      });
+      final result = await _withWorksheetCreationAuthorization(
+        () async {
+          if (await _fetchSourceData() != snapshot || snapshot != _fillSnapshot ||
+              source != selectedSourceSheet) {
+            throw 'Source changed. Scan again.';
+          }
+          return writeQueryResultToSheet(request);
+        },
+
+      );
+      if (result['success'] != true) throw result['error'] ?? 'Fill failed.';
+      if (!mounted) return;
+      setState(() => fillStatus = 'Filled '+patches.length.toString()+' cells in a new sheet. Source unchanged.');
+      await refreshWorksheetNames();
+    } catch (error) {
+      if (mounted) showError(error.toString());
+    } finally {
+      if (mounted) setState(() => filling = false);
+    }
   }
 
   bool creatingKeySheet = false;
@@ -6240,6 +6300,9 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     setState(() {
       isLoading = true;
       activeKeyMessage = null;
+      fills = [];
+      _fillSnapshot = null;
+      fillStatus = '';
       selectedKey = null;
       _managedLoadError = null;
     });
@@ -6347,6 +6410,11 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         colorCodeColumn = detectedHeaders.first;
       });
       if (secureLocalOnly) {
+        if (isRunningInsideOffice && dataSourceMode != DataSourceMode.uploadedFile &&
+            !isManagedDatasetSession) {
+          fills = learnFills(rawRows.whereType<List>().toList());
+          if (fills.isNotEmpty) _fillSnapshot = jsonString;
+        }
         final clientStats = _computeClientSideQualityStats(rows, cleanHeaders);
         final previewRows = _rowsToMapRows(
           rows.skip(1).take(5).toList(),
