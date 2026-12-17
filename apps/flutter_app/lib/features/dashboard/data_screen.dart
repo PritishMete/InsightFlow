@@ -256,12 +256,41 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
 
   List<FillChoice> fills = [];
   String? _fillSnapshot;
+  bool rememberFills = false;
+  final fillMemory = <String,String>{};
+  final fillHistory = <String>[];
+  String fillPreview = '';
+  String _memoryKey(dynamic c) => json.encode([keySource, detectedHeaders,c.index]);
+  void rememberMethods(bool enabled) => setState((){
+    rememberFills=enabled;
+    if(!enabled) fillMemory.clear();
+  });
+  void previewFills(){
+    if(_fillSnapshot==null)return;
+    final rows=decodeSourceMatrix(_fillSnapshot!).cast<List>();
+    final lines=<String>[];
+    for(final c in fills){
+      int count=0;
+      final examples=<String>[];
+      for(int i=1;i<rows.length;i++){
+        final row=rows[i];
+        if(row.every((v)=>v==null||v.toString().trim().isEmpty))continue;
+        final value=c.predict(row);
+        if(value==null)continue;
+        count++;
+        if(examples.length<3)examples.add('row ${i+1} = $value');
+      }
+      lines.add('${c.name}: $count of ${c.count} fills. ${examples.join(", ")}');
+    }
+    setState(()=>fillPreview=lines.join('\n'));
+  }
   bool filling = false;
   String fillStatus = '';
 
   void selectFill(FillChoice column, String method) {
     setState(() {
       column.selected = method;
+      fillPreview='';
       fillStatus = '';
     });
   }
@@ -304,6 +333,15 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       );
       if (result['success'] != true) throw result['error'] ?? 'Fill failed.';
       if (!mounted) return;
+      if(rememberFills){
+        for(final c in fills){
+          final method=c.selected.split(' (').first;
+          if(['Mean','Mode','Median','Leave blank'].contains(method))fillMemory[_memoryKey(c)]=method;
+          else fillMemory.remove(_memoryKey(c));
+        }
+      }
+      fillHistory.insert(0,DateTime.now().toString().substring(11,19)+' - '+patches.length.toString()+' cells: '+fills.map((c)=>c.name+' '+c.selected).join(', '));
+      if(fillHistory.length>5)fillHistory.removeLast();
       setState(() => fillStatus = 'Filled '+patches.length.toString()+' cells in a new sheet. Source unchanged.');
       await refreshWorksheetNames();
     } catch (error) {
@@ -2909,10 +2947,10 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
   // Builds the Excel-local data-understanding profile requested for a scan.
   // It intentionally uses only the selected worksheet matrix and returns
   // hypotheses as candidates, never as confirmed business relationships.
-  Future<Map<String, dynamic>> _buildDataUnderstandingProfile() async {
-    final source = await _fetchSourceData();
-    if (source == null || source.isEmpty) return const {};
-    final raw = decodeSourceMatrix(source);
+  Future<Map<String, dynamic>> _buildDataUnderstandingProfile([List<dynamic>? scanned]) async {
+    final source = scanned==null ? await _fetchSourceData() : null;
+    if(scanned==null && (source==null || source.isEmpty))return const {};
+    final raw = scanned ?? decodeSourceMatrix(source!);
     final rows = raw
         .whereType<List<dynamic>>()
         .where((r) => r.any((v) => v != null && v.toString().trim().isNotEmpty))
@@ -3163,12 +3201,13 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
   // waiting for a full AI report). [report] is the current AiReport (only
   // available after the user explicitly generates the AI report).
   Future<Map<String, dynamic>> _buildQualityReportPayload({
+    List<dynamic>? scanned,
     Map<String, dynamic>? rawDecoded,
     AiReport? report,
     required bool activate,
   }) async {
     final r = report ?? const AiReport();
-    final localProfile = await _buildDataUnderstandingProfile();
+    final localProfile = await _buildDataUnderstandingProfile(scanned);
 
     final bool isUpload = dataSourceMode == DataSourceMode.uploadedFile;
     String? datasetName = isUpload ? uploadedFile?.fileName : null;
@@ -6302,6 +6341,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       activeKeyMessage = null;
       fills = [];
       _fillSnapshot = null;
+      fillPreview='';
       fillStatus = '';
       selectedKey = null;
       _managedLoadError = null;
@@ -6413,6 +6453,18 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         if (isRunningInsideOffice && dataSourceMode != DataSourceMode.uploadedFile &&
             !isManagedDatasetSession) {
           fills = learnFills(rawRows.whereType<List>().toList());
+          if(rememberFills && keySource==selectedSourceSheet){
+            for(final c in fills){
+              final saved=fillMemory[_memoryKey(c)];
+              if(saved==null)continue;
+              for(final label in c.methods.keys){
+                if(label.split(' (').first==saved){
+                  c.selected=label;
+                  c.reason='Saved choice. '+c.reason;
+                }
+              }
+            }
+          }
           if (fills.isNotEmpty) _fillSnapshot = jsonString;
         }
         final clientStats = _computeClientSideQualityStats(rows, cleanHeaders);
@@ -6460,7 +6512,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           chatFilteredHeaders = cleanHeaders;
         });
         if (kIsWeb && dataSourceMode != DataSourceMode.uploadedFile) {
-          await _syncQualityReport(analysisData!, afterScan: true);
+          await _syncQualityReport(analysisData!, afterScan: true, scanned:rawRows);
         }
         return;
       }
@@ -6538,10 +6590,11 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
   // this fires there is normally no AiReport yet — the sheet gets rewritten
   // with just the overview section until "Generate Report" is run and/or
   // the export button is pressed, at which point the full sections appear.
-  Future<void> _syncQualityReport(Map<String, dynamic> decoded, {bool afterScan = false}) async {
+  Future<void> _syncQualityReport(Map<String, dynamic> decoded, {List<dynamic>? scanned,bool afterScan = false}) async {
     try {
       final payloadMap = await _buildQualityReportPayload(
         rawDecoded: decoded,
+        scanned: scanned,
         report: aiReport,
         // Automatic report generation should actually create and show the
         // Quality_Report worksheet. Previously this was false and failures

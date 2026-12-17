@@ -91,11 +91,8 @@ bool _relationships(
     c.selected = 'Lookup by ' + headers[x].toString();
     c.methods[c.selected] = (r) => full[r[x]];
     c.reason =
-        'Verified ' +
-        hits.toString() +
-        '/' +
-        applicable.toString() +
-        ' validation rows. ' +
+        _rate(hits, applicable) +
+        '. ' +
         covered.toString() +
         ' matched blanks.';
     return true;
@@ -143,14 +140,154 @@ bool _relationships(
             ? ' (discount %)'
             : ' (discount fraction)');
     c.methods[c.selected] = estimate;
-    c.reason =
-        'Rounded quantity. ' +
-        hits.toString() +
-        '/' +
-        test.length.toString() +
-        ' validation matches.';
+    c.reason = _rate(hits, test.length) + '. Rounded quantity.';
   }
   return best > 0;
+}
+
+String _rate(int n, int total) =>
+    '${(100 * n / total).toStringAsFixed(1)}% on $total validation rows';
+
+// Candidate search uses a separate final check to limit selection bias.
+bool _discover(
+  FillChoice c,
+  List headers,
+  List<List> train,
+  List<List> check,
+  List<List> known,
+  List<List> missing,
+  bool numeric,
+) {
+  if (check.length < 20) return false;
+  final y = c.index;
+  final split = check.length ~/ 2;
+  final tune = check.take(split).toList(), verify = check.skip(split).toList();
+  final common = _mode(train.map((r) => r[y]).toList());
+  int score(List<List> rows, dynamic Function(List) f) =>
+      rows.where((r) => f(r) == r[y]).length;
+  var best = score(tune, (_) => common);
+  String label = '';
+  dynamic Function(List)? winner;
+  void consider(String name, dynamic Function(List) f) {
+    final hits = score(tune, f);
+    if (hits > best && hits >= tune.length * .90) {
+      best = hits;
+      winner = f;
+      label = name;
+    }
+  }
+
+  final fields = [
+    for (int i = 0; i < headers.length && i < 24; i++)
+      if (i != y &&
+          !_sensitive.hasMatch(headers[i].toString().replaceAll('_', ' ')))
+        i,
+  ];
+  final small = fields
+      .where((x) => train.take(500).map((r) => r[x]).toSet().length <= 32)
+      .take(8)
+      .toList();
+  for (final x in small) {
+    for (final z in small.where((z) => z > x)) {
+      final groups = <(dynamic, dynamic), List>{};
+      for (final r in train) {
+        if (!_blank(r[x]) && !_blank(r[z]))
+          (groups[(r[x], r[z])] ??= []).add(r[y]);
+      }
+      final model = {
+        for (final e in groups.entries)
+          if (e.value.length >= 5 && e.value.toSet().length == 1)
+            e.key: e.value.first,
+      };
+      final previous = best;
+      consider(
+        'Lookup: ' + headers[x].toString() + ' + ' + headers[z].toString(),
+        (r) => model[(r[x], r[z])],
+      );
+      if (best > previous) {
+        for (final row in known) {
+          final key = (row[x], row[z]);
+          if (model[key] != row[y]) model.remove(key);
+        }
+      }
+    }
+  }
+  final numbers = fields
+      .where((x) => train.take(30).every((r) => r[x] is num))
+      .take(8)
+      .toList();
+  for (final x in numbers) {
+    final sorted = train.where((r) => r[x] is num).toList()
+      ..sort((a, b) => a[x].compareTo(b[x]));
+    if (sorted.first[x] == sorted.last[x]) continue;
+    // Single-split decision tree and five nearest observations.
+    for (final q in [1, 2, 3]) {
+      final cut = sorted[sorted.length * q ~/ 4][x];
+      final left = sorted.where((r) => r[x] <= cut).map((r) => r[y]).toList();
+      final right = sorted.where((r) => r[x] > cut).map((r) => r[y]).toList();
+      if (left.length < 5 || right.length < 5) continue;
+      final a = _mode(left), b = _mode(right);
+      consider(
+        'Tree: ' + headers[x].toString(),
+        (r) => r[x] is! num
+            ? null
+            : r[x] <= cut
+            ? a
+            : b,
+      );
+    }
+    consider('5 neighbors: ' + headers[x].toString(), (r) {
+      final v = r[x];
+      if (v is! num || v < sorted.first[x] || v > sorted.last[x]) return null;
+      int l = 0, h = sorted.length;
+      while (l < h) {
+        final m = (l + h) ~/ 2;
+        if (sorted[m][x] < v) {
+          l = m + 1;
+        } else {
+          h = m;
+        }
+      }
+      int a = l - 1, b = l;
+      return _mode([
+        for (int k = 0; k < 5; k++)
+          (a < 0 || (b < sorted.length && sorted[b][x] - v < v - sorted[a][x])
+              ? sorted[b++]
+              : sorted[a--])[y],
+      ]);
+    });
+    if (!numeric) continue;
+    for (final z in numbers.where((z) => z != x)) {
+      for (final op in ['+', '-', '*', '/']) {
+        if (z < x && (op == '+' || op == '*')) continue;
+        consider(
+          headers[x].toString() + ' ' + op + ' ' + headers[z].toString(),
+          (r) {
+            final a = r[x], b = r[z];
+            if (a is! num || b is! num || (op == '/' && b == 0)) return null;
+            final num value = switch (op) {
+              '+' => a + b,
+              '-' => a - b,
+              '*' => a * b,
+              _ => a / b,
+            };
+            return value.isFinite ? value : null;
+          },
+        );
+      }
+    }
+  }
+  final f = winner;
+  if (f == null) return false;
+  final hits = score(verify, f);
+  if (hits < verify.where((r) => f(r) != null).length * .90 ||
+      hits <= score(verify, (_) => common) ||
+      !missing.any((r) => f(r) != null))
+    return false;
+  c.methods[label] = f;
+  c.selected = label;
+  c.reason = _rate(hits, verify.length);
+  return true;
 }
 
 List<FillChoice> learnFills(List<List> matrix) {
@@ -197,6 +334,7 @@ List<FillChoice> learnFills(List<List> matrix) {
       (i % 5 == 0 ? test : train).add(known[i]);
     }
     if (_relationships(c, headers, train, test, known, missing)) continue;
+    if (_discover(c, headers, train, test, known, missing, numeric)) continue;
     final targets = train.map((r) => r[y]).toList();
     final baseline = numeric ? _median(targets.cast<num>()) : _mode(targets);
     double loss(dynamic a, dynamic b) => numeric

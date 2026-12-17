@@ -177,6 +177,18 @@ class ChatConsole extends StatelessWidget {
                     (v) { if (v != null) state.selectFill(c, v); },
                 ),
               ],
+              SwitchListTile(
+                title: const Text('Remember statistical choices this session', style: TextStyle(color: Colors.white)),
+                subtitle: const Text('Turn off to clear preferences', style: TextStyle(color: Colors.white70)),
+                value: state.rememberFills,
+                onChanged: state.filling ? null : state.rememberMethods,
+              ),
+              TextButton(onPressed: state.filling ? null : state.previewFills, child: const Text('Preview changes')),
+              if(state.fillPreview.isNotEmpty) Text(state.fillPreview, style: const TextStyle(color: Colors.white)),
+              if(state.fillHistory.isNotEmpty) ExpansionTile(
+                title: const Text('Session history', style: TextStyle(color: Colors.white)),
+                children: [for(final line in state.fillHistory) Text(line,style: const TextStyle(color: Colors.white70))],
+              ),
               ElevatedButton(
                 onPressed: state.filling || !state.fills.any((c) => c.selected != 'Leave blank')
                     ? null : state.applyFills,
