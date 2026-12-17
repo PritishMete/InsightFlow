@@ -222,6 +222,36 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
   // ── Chat ──────────────────────────────────────────────────────────────────
   final TextEditingController chatController = TextEditingController();
   final List<Map<String, dynamic>> chatHistory = [];
+  Map<String,dynamic>? activeKeyMessage;
+  String? selectedKey;
+  String? keySource;
+
+  void _showKeyChoices(List<Map<String,dynamic>> options, int rows) {
+    if (keySource != selectedSourceSheet ||
+        !options.any((o) => o['label'] == selectedKey && o['recommended'] == true)) {
+      selectedKey = null;
+    }
+    keySource = selectedSourceSheet;
+    activeKeyMessage = {
+      'sender':'system',
+      'text':selectedKey == null ? keyAnswer(options, rows) : 'Selected key: $selectedKey.',
+      'keyOptions':options,
+    };
+    chatHistory.add(activeKeyMessage!);
+  }
+
+  void chooseKey(String label) {
+    final message = activeKeyMessage;
+    if (message == null || keySource != selectedSourceSheet) return;
+    final option = (message['keyOptions'] as List).firstWhere((o) => o['label'] == label);
+    setState(() {
+      selectedKey = option['recommended'] == true ? label : null;
+      message['text'] = selectedKey == null
+          ? "$label needs review. Data rows (header = 1): ${option['conflicts'].join(', ')}. No changes made."
+          : 'Selected key: $label.';
+    });
+  }
+
   List<dynamic> chatFilteredRows = [];
   List<String> chatFilteredHeaders = [];
   bool isSearchingChat = false;
@@ -2795,7 +2825,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     final headers = rows.first.map((v) => (v ?? '').toString().trim()).toList();
     final data = rows.skip(1).toList();
     final schema = <Map<String, dynamic>>[];
-    final primaryKeys = <String>[];
+
     final foreignKeys = <String>[];
     final suspicious = <Map<String, dynamic>>[];
     final inconsistencies = <Map<String, dynamic>>[];
@@ -2873,7 +2903,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           missing == 0 &&
           unique == data.length &&
           (role == 'identifier' || role == 'categorical');
-      if (keyCandidate) primaryKeys.add(name);
+
       if (role == 'identifier' && !keyCandidate) foreignKeys.add(name);
       schema.add({
         'column': name,
@@ -2949,6 +2979,8 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         .map((c) => c['column'])
         .toList();
     final keyOptions = scanKeyOptions(schema, data);
+    final primaryKeys = keyOptions.where((o) => o['recommended'] == true)
+        .map((o) => o['label'] as String).toList();
     final grain =
         'One row per observed record in the scanned worksheet.' +
         (primaryKeys.isNotEmpty
@@ -3598,25 +3630,26 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
               ? List<dynamic>.from(operation['duplicate_key_options'] as List)
               : const <dynamic>[];
           final options = keyOptions.whereType<Map>().toList();
-          final recommended = options.where((o) => o['recommended'] == true);
-          final brief = isSimpleKeyQuestion(userText);
-          if (brief) {
+          final choices = optionsForRows(rows);
+          if (choices.isEmpty) {
+            for (final o in options) {
+              if (o['kind'] == 'derived_url_identifier' && o['recommended'] == true) {
+                choices.add(Map<String, dynamic>.from(o));
+              }
+            }
+          }
+          if (isSimpleKeyQuestion(userText)) {
             setState(() {
               isSearchingChat = false;
-              chatHistory.add({
-                'sender': 'system',
-                'text': keyAnswer(options, operation['row_count'] as int),
-              });
+              _showKeyChoices(choices, rows.length - 1);
             });
             return;
           }
-          final keyText = options.map((o) =>
+          final keyText = options.where((o) => o['kind'] != 'composite').map((o) =>
               "\n${o['label']}: ${o['duplicate_groups']} repeated IDs across "
               "${o['duplicate_rows']} rows, ${o['missing_rows']} missing.").join();
           final review = operation['key_review']?.toString() ?? '';
-          final advice = recommended.isEmpty
-              ? 'No tested key is unique and complete. For a unique row ID, add a record_id. Keep repeated IDs until you review them.'
-              : 'Primary key candidates: ${recommended.map((o) => o['label']).join(' or ')}';
+          final advice = keyAnswer(choices, rows.length - 1);
           setState(() {
             isSearchingChat = false;
             chatHistory.add({
@@ -6169,6 +6202,8 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     if (isManagedDatasetSession && isLoading) return;
     setState(() {
       isLoading = true;
+      activeKeyMessage = null;
+      selectedKey = null;
       _managedLoadError = null;
     });
     try {
@@ -6419,10 +6454,10 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           qualityReportExportError = null;
           if (afterScan && isRunningInsideOffice && !isManagedDatasetSession) {
             final profile = payloadMap['dataUnderstandingProfile'] as Map;
-            chatHistory.add({
-              'sender': 'system',
-              'text': scanKeyAnswer(profile),
-            });
+            _showKeyChoices(
+              (profile['duplicate_key_options'] as List? ?? []).whereType<Map<String,dynamic>>().toList(),
+              profile['dataset_overview']?['rows'] as int? ?? 0,
+            );
             selectedView = 'NEURAL_CHAT';
           }
         });

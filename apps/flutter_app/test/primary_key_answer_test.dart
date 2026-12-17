@@ -1,3 +1,5 @@
+import 'package:flutter/material.dart';
+import '../lib/features/neural_chat/key_picker.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/features/dashboard/primary_key_answer.dart';
 
@@ -29,15 +31,97 @@ void main() {
       final brief = answer();
       print(brief);
       expect(brief, contains('Likely key: Transaction ID'));
-      expect(brief, contains('Transaction ID + Customer ID'));
-      expect(brief.split('\n').length, 2);
+      expect(brief, isNot(contains(' + ')));
+      expect(scanKeyOptions(schema, rows).single['conflicts'], [2, 3]);
+      expect(brief.split('\n').length, 1);
       expect(isSimpleKeyQuestion('show me primary key'), isTrue);
       expect(isSimpleKeyQuestion('show primary key conflicts'), isFalse);
       schema.first['unique'] = 100000;
       rows[1][0] = 1;
-      expect(answer(), 'Primary key candidates: Transaction ID.');
+      expect(answer(), 'Suggested key: Transaction ID.');
       schema.first['missing'] = 1;
-      expect(answer(), contains('No complete'));
+      schema.first['unique'] = 99999;
+      rows[1][0] = null;
+      expect(answer(), contains('Review missing values'));
+      expect(scanKeyOptions(schema, rows).single['recommended'], isFalse);
     },
   );
+
+  test('single identifiers and contacts must be complete and unique', () {
+    expect(
+      optionsForRows([
+        ['Phone Number'],
+        ['012'],
+        ['123'],
+      ]).single['label'],
+      'Phone Number',
+    );
+    expect(
+      optionsForRows([
+        ['email'],
+        ['A@b'],
+        ['a@b'],
+      ]),
+      isEmpty,
+    );
+    expect(
+      optionsForRows([
+        ['Phone'],
+        [''],
+        ['123'],
+      ]),
+      isEmpty,
+    );
+    expect(
+      optionsForRows([
+        ['Transaction ID', 'Customer ID'],
+        ['a', '1'],
+        ['b', '1'],
+      ]).single['label'],
+      'Transaction ID',
+    );
+  });
+  test('validate natural combinations against every row', () {
+    for (final header in [
+      ['Employee ID', 'Date'],
+      ['Order ID', 'Line Number'],
+      ['Student ID', 'Subject ID', 'Exam ID'],
+    ]) {
+      final rows = <List<dynamic>>[
+        header,
+        for (var i = 0; i < (1 << header.length); i++)
+          [for (var j = 0; j < header.length; j++) (i >> j) & 1],
+      ];
+      expect(optionsForRows(rows).single['label'], header.join(' + '));
+      rows.add(rows[1]);
+      expect(optionsForRows(rows), isEmpty);
+    }
+  });
+
+  testWidgets('chat picker opens and returns the chosen key', (tester) async {
+    String? selected;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 255,
+            child: KeyPicker(
+              choices: const [
+                {'label': 'Transaction ID', 'review': true},
+                {'label': 'Phone'},
+              ],
+              selectedKey: null,
+              onSelect: (v) => selected = v,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(DropdownButton<String>));
+    await tester.pumpAndSettle();
+    expect(find.text('Review Transaction ID'), findsWidgets);
+    await tester.tap(find.text('Phone').last);
+    await tester.pumpAndSettle();
+    expect(selected, 'Phone');
+  });
 }
