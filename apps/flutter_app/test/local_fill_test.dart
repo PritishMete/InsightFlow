@@ -85,4 +85,41 @@ void main() {
     expect(pick.predict(rows[102]), isNull);
     expect(pick.predict(rows.last), isNull);
   });
+
+  test('Retail composite lookup rejects a corrupted pair', () {
+    final rows = <List>[
+      ['Region', 'Tier', 'Class'],
+      for (int i = 0; i < 300; i++) [i % 2, i % 3, 'C${i % 2}${i % 3}'],
+      [0, 0, ''],
+      [1, 1, ''],
+    ];
+    rows[1][2] = 'corrupt';
+    final choice = learnFills(rows).single;
+    expect(choice.predict(rows.last), 'C11');
+    expect(choice.predict(rows[301]), isNull);
+  });
+  for (final spec in [
+    ('Airbnb', 'Nights', 'Rate', 'Booking cost', 0),
+    ('HR', 'Base', 'Bonus', 'Compensation', 1),
+    ('Banking', 'Opening', 'Withdrawal', 'Balance', 2),
+    ('Inventory', 'Stock', 'Pack size', 'Packs', 3),
+  ]) {
+    test('Synthetic ${spec.$1} formula', () {
+      num calc(num x, num y) => [x * y, x + y, x - y, x / y][spec.$5];
+      final rows = <List>[
+        [spec.$2, spec.$3, spec.$4],
+        for (int i = 1; i <= 300; i++) [i, 2 + i % 7, calc(i, 2 + i % 7)],
+        [14, 7, ''],
+      ];
+      expect(learnFills(rows).single.predict(rows.last), calc(14, 7));
+    });
+  }
+  test('Healthcare synthetic threshold on continuous values', () {
+    final rows = <List>[
+      ['Score', 'Band'],
+      for (int i = 0; i < 300; i++) [i, i < 150 ? 'Low' : 'High'],
+      [230, ''],
+    ];
+    expect(learnFills(rows).single.predict(rows.last), 'High');
+  });
 }
