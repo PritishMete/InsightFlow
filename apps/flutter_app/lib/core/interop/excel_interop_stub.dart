@@ -8,7 +8,7 @@ Future<List<String>> getWorksheetNames() async => [];
 Future<String?> getActiveWorksheetName() async => null;
 Future<String?> getInsightFlowSourceWorksheetName() async => null;
 Future<Map<String,dynamic>?> localExcelCounts(String snapshot, String source) async => null;
-Future<String?> getInsightFlowSourceData([String? linkQuery]) async => null;
+Future<String?> getInsightFlowSourceData([String? linkQuery, bool headersOnly = false]) async => null;
 Future<String?> establishInsightFlowSourceFromActiveWorksheet() async => null;
 String? getInsightFlowSourceContextError() => null;
 Future<bool> setInsightFlowSourceWorksheetName(String sheetName) async => false;

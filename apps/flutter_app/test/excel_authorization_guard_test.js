@@ -47,6 +47,12 @@ async function main() {
   );
   assert.strictEqual(
     await harness.window.insightflowRequireMutationAuthorization(),
+    false
+  );
+  assert.strictEqual(await harness.window.insightflowRequireMutationAuthorization("source", "worksheet.create"), false);
+  assert.strictEqual(harness.requests.length, 0);
+  assert.strictEqual(
+    await harness.window.insightflowRequireMutationAuthorization(null, "worksheet.create"),
     true
   );
   assert.strictEqual(harness.requests.length, 1);
