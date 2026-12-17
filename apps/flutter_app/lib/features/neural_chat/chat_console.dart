@@ -149,7 +149,16 @@ class ChatConsole extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             bubble,
-            KeyPicker(choices: choices, selectedKey: state.selectedKey, onSelect: state.chooseKey),
+            KeyPicker(
+              choices: choices,
+              selectedKey: state.selectedKey,
+              onSelect: state.chooseKey,
+              busy: state.creatingKeySheet,
+              onCreate: state.keySource == null ||
+                      state.dataSourceMode == DataSourceMode.uploadedFile
+                  ? null
+                  : state.createKeySheet,
+            ),
           ],
         );
       },

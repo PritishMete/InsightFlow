@@ -136,41 +136,52 @@ List<Map<String, dynamic>> scanKeyOptions(
     if (rankOrder != 0) return rankOrder;
     return (b['unique_values'] as int).compareTo(a['unique_values']);
   });
-  // A unique dimension in one sample need not identify future line items.
-  if (options.any((o) => o['recommended'] == true)) return options;
-  if (groups.isEmpty && options.isEmpty) {
-    final ids = names.where((n) => _identifier(n) && !_contact(n)).toList();
-    for (var i = 0; i < ids.length; i++) {
-      for (var j = i + 1; j < ids.length; j++) {
-        final a = schema[names.indexOf(ids[i])],
-            b = schema[names.indexOf(ids[j])];
-        if (a['missing'] == 0 &&
-            b['missing'] == 0 &&
-            a['unique'] * b['unique'] >= rows.length) {
-          groups.add([ids[i], ids[j]]);
-        }
+  // Keep verified alternatives behind the first recommendation.
+  final ids = names.where(_identifier).toList();
+  for (var i = 0; i < ids.length; i++) {
+    for (var j = i + 1; j < ids.length; j++) {
+      final a = schema[names.indexOf(ids[i])],
+          b = schema[names.indexOf(ids[j])];
+      if (a['missing'] != 0 ||
+          b['missing'] != 0 ||
+          a['unique'] * b['unique'] < rows.length)
+        continue;
+      if (!groups.any(
+        (g) => g.length == 2 && g.contains(ids[i]) && g.contains(ids[j]),
+      )) {
+        groups.add([ids[i], ids[j]]);
       }
     }
   }
   for (final group in groups) {
     final indices = group.map(names.indexOf).toList();
     if (group.any((n) => names.indexOf(n) != names.lastIndexOf(n))) continue;
+    final covered =
+        indices.every(
+          (i) => schema[i]['missing'] == 0 && _identifier(names[i]),
+        ) &&
+        indices.any(
+          (i) =>
+              schema[i]['missing'] == 0 && schema[i]['unique'] == rows.length,
+        );
     final seen = <String>{};
     bool valid = true;
-    for (final row in rows) {
-      final parts = indices
-          .map((i) => (row[i] ?? '').toString().trim().toLowerCase())
-          .toList();
-      if (parts.any((v) => v.isEmpty) ||
-          !seen.add(parts.map((v) => v.length.toString() + ':' + v).join())) {
-        valid = false;
-        break;
+    if (!covered)
+      for (final row in rows) {
+        final parts = indices
+            .map((i) => (row[i] ?? '').toString().trim().toLowerCase())
+            .toList();
+        if (parts.any((v) => v.isEmpty) ||
+            !seen.add(parts.map((v) => v.length.toString() + ':' + v).join())) {
+          valid = false;
+          break;
+        }
       }
-    }
     if (!valid) continue;
     final columns = indices.map((i) => schema[i]['column']).toList();
-    if (options.length >= 4) break;
-    options.insert(0, {
+
+    if (options.any((o) => o['label'] == columns.join(' + '))) continue;
+    options.add({
       'columns': columns,
       'label': columns.join(' + '),
       'kind': 'composite',

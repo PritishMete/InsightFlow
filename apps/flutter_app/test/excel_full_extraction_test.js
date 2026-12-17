@@ -76,6 +76,36 @@ async function test() {
   data[1][7] = 'changed';
   assert.equal((await api.jsWriteQueryResultToSheet(request)).success, false);
   assert.equal(created, 1);
+  // The key writer must validate current cells before it adds a sheet.
+  range.rowCount = data.length;
+  range.getColumn = i => ({load, values: data.map(row => [row[i]])});
+  data[0][0] = 'Transaction ID';
+  data[0][1] = 'Customer ID';
+  data[0][2] = 'Record ID';
+  data.slice(1).forEach((r,i) => {
+    r[0] = 'T' + (i === 1 ? 0 : i);
+    r[1] = 'C' + (i % 3);
+    r[2] = String(i).padStart(6, '0');
+  });
+  const snapshot = JSON.stringify(data);
+  const writeKey = keys => api.jsWriteQueryResultToSheet(JSON.stringify({
+    keySheet: source.name, keyRowCount: data.length - 1, keyColumns: keys,
+    targetSheetName: 'Extracted_IDs', createOnly: true,
+  }));
+  assert.equal((await writeKey(['Transaction ID'])).success, false);
+  assert.equal(created, 1);
+  const pair = await writeKey(['Transaction ID','Customer ID']);
+  assert(pair.success, pair.error);
+  data.forEach((r,i) => assert.deepStrictEqual(output[i],
+    [i ? r[0] + '-' + r[1] : 'Composite Key', ...r]));
+  const single = await writeKey(['Record ID']);
+  assert(single.success, single.error);
+  data.forEach((r,i) => assert.deepStrictEqual(output[i],
+    [i ? r[2] : 'Primary Key', ...r]));
+  assert.equal(snapshot, JSON.stringify(data));
+  data[1][2] = '';
+  assert.equal((await writeKey(['Record ID'])).success, false);
+  assert.equal(created, 3);
   console.log('Full extraction passed, 24324 rows, 9 columns');
 }
 test().catch(e => {console.error(e); process.exitCode = 1;});
