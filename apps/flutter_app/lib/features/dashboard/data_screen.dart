@@ -256,6 +256,8 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
 
   List<FillChoice> fills = [];
   String? _fillSnapshot;
+  final _pendingRows = <int,List>{};
+  int _scanHeight = 0;
   bool rememberFills = false;
   final fillMemory = <String,String>{};
   final fillHistory = <String>[];
@@ -267,14 +269,14 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
   });
   void previewFills(){
     if(_fillSnapshot==null)return;
-    final rows=decodeSourceMatrix(_fillSnapshot!).cast<List>();
+
     final lines=<String>[];
     for(final c in fills){
       int count=0;
       final examples=<String>[];
-      for(int i=1;i<rows.length;i++){
-        final row=rows[i];
-        if(row.every((v)=>v==null||v.toString().trim().isEmpty))continue;
+      for(final entry in _pendingRows.entries){
+        final i=entry.key;
+        final row=entry.value;
         final value=c.predict(row);
         if(value==null)continue;
         count++;
@@ -302,11 +304,11 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         source != selectedSourceSheet) return;
     setState(() => filling = true);
     try {
-      final matrix = decodeSourceMatrix(snapshot).cast<List>();
+
       final patches = <List>[];
-      for (int i = 1; i < matrix.length; i++) {
-        final row = matrix[i];
-        if (row.every((v) => v == null || v.toString().trim().isEmpty)) continue;
+      for (final entry in _pendingRows.entries) {
+        final i=entry.key;
+        final row=entry.value;
         for (final c in fills) {
           final v = c.predict(row);
           if (v != null) patches.add([i, c.index, v]);
@@ -318,8 +320,8 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         'createOnly': true,
         'fillSource': source,
         'fillPatches': patches,
-        'height': matrix.length,
-        'columns': matrix.first,
+        'height': _scanHeight,
+        'columns': detectedHeaders,
       });
       final result = await _withWorksheetCreationAuthorization(
         () async {
@@ -3080,11 +3082,13 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
                 '$negatives negative measure value(s); verify returns or adjustments.',
           });
       }
+      if (role != 'categorical') continue;
       final variants = <String, Set<String>>{};
-      for (final value in normalized) {
+      final spaces = RegExp(r'\s+');
+      for (final value in normalized.toSet()) {
         variants
             .putIfAbsent(
-              value.toLowerCase().split(RegExp(r'\s+')).join(' '),
+              value.toLowerCase().split(spaces).join(' '),
               () => <String>{},
             )
             .add(value);
@@ -6341,6 +6345,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       activeKeyMessage = null;
       fills = [];
       _fillSnapshot = null;
+      _pendingRows.clear();
       fillPreview='';
       fillStatus = '';
       selectedKey = null;
@@ -6450,8 +6455,12 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         colorCodeColumn = detectedHeaders.first;
       });
       if (secureLocalOnly) {
+        Future<Map<String,dynamic>?>? counts;
         if (isRunningInsideOffice && dataSourceMode != DataSourceMode.uploadedFile &&
             !isManagedDatasetSession) {
+          if (kIsWeb && rows.length >= 5000 && selectedSourceSheet != null) {
+            counts = localExcelCounts(jsonString, selectedSourceSheet!);
+          }
           fills = learnFills(rawRows.whereType<List>().toList());
           if(rememberFills && keySource==selectedSourceSheet){
             for(final c in fills){
@@ -6465,9 +6474,21 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
               }
             }
           }
-          if (fills.isNotEmpty) _fillSnapshot = jsonString;
+          if (fills.isNotEmpty) {
+            _fillSnapshot = jsonString;
+            _scanHeight = rawRows.length;
+            // Preserve original Excel offsets, including gaps, for both preview and write.
+            for(int i=1;i<rawRows.length;i++){
+              final row=rawRows[i] as List;
+              if (fills.any((c)=>row[c.index]==null || row[c.index].toString().trim().isEmpty) &&
+                  row.any((v)=>v!=null && v.toString().trim().isNotEmpty)){
+                _pendingRows[i]=row;
+              }
+            }
+          }
         }
-        final clientStats = _computeClientSideQualityStats(rows, cleanHeaders);
+        final clientStats = await counts ?? _computeClientSideQualityStats(rows, cleanHeaders);
+        if (!mounted) return;
         final previewRows = _rowsToMapRows(
           rows.skip(1).take(5).toList(),
           cleanHeaders,

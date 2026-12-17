@@ -130,6 +130,21 @@ Future<String?> getActiveWorksheetName() async {
   }
 }
 
+@JS('localExcelCounts')
+external JSPromise<JSString?> _localExcelCounts(JSString snapshot, JSString source);
+
+Future<Map<String,dynamic>?> localExcelCounts(String snapshot, String source) async {
+  try {
+    final result = await _localExcelCounts(snapshot.toJS,source.toJS).toDart;
+    if(result==null)return null;
+    final decoded=jsonDecode(result.toDart) as Map<String,dynamic>?;
+    if(decoded==null)return null;
+    return decoded.map((key,value)=>MapEntry(key,Map<String,int>.from(value as Map)));
+  } catch (_) {
+    return null;
+  }
+}
+
 @JS('getInsightFlowSourceData')
 external JSPromise<JSString?> _getInsightFlowSourceData(JSString? linkQuery);
 

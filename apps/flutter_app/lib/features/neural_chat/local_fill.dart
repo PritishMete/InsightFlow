@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 bool _blank(dynamic v) => v == null || v.toString().trim().isEmpty;
 final _sensitive = RegExp(
   r'\b(id|ids|key|email|phone|mobile|date|time|dob|zip|postal|code|account|number|name|address|url|link|sku|ssn|password|identifier|serial|year)\b|[a-z]Id$|ID$',
@@ -9,6 +11,7 @@ class FillChoice {
   final String name;
   final methods = <String, dynamic Function(List)>{'Leave blank': (_) => null};
   String selected = 'Leave blank';
+  String historyNote = '';
   String reason = 'Review manually';
   FillChoice(this.index, this.name, this.count);
   dynamic predict(List row) =>
@@ -290,6 +293,113 @@ bool _discover(
   return true;
 }
 
+// Customer IDs can repeat across thousands of rows. The short sample used for
+// ordinary lookups is often too sparse, so validate on separate transactions.
+bool _history(
+  FillChoice c,
+  List headers,
+  List<List> known,
+  List<List> missing,
+) {
+  final x = headers.indexWhere(
+    (h) => RegExp(
+      r'^(customer|client|member)[ _-]*(id|code|key)$',
+      caseSensitive: false,
+    ).hasMatch(h.toString().trim()),
+  );
+  if (x < 0 || x == c.index || known.length < 100) return false;
+  final y = c.index;
+  final train = <List>[], test = <List>[];
+  for (int i = 0; i < known.length; i++) {
+    (i % 5 == 0 ? test : train).add(known[i]);
+  }
+  final lookup = _lookup(train, x, y);
+  final supported = test.where((r) => lookup.containsKey(r[x])).toList();
+  final hits = supported.where((r) => lookup[r[x]] == r[y]).length;
+  if (supported.length < 30 ||
+      hits < supported.length * .98 ||
+      lookup.values.toSet().length < 2) {
+    c.historyNote = 'Customer history was inconsistent or too sparse.';
+    return false;
+  }
+  final full = _lookup(known, x, y);
+  final n = missing.where((r) => full.containsKey(r[x])).length;
+  if (n == 0) return false;
+  c.selected = 'Customer history by ' + headers[x].toString();
+  c.methods[c.selected] = (row) => full[row[x]];
+  c.reason = _rate(hits, supported.length) + '. $n matched blanks.';
+  return true;
+}
+
+// Categorical naive Bayes with Laplace smoothing. Only offer a model when
+// high-margin predictions beat the majority class on independent rows.
+void _classify(
+  FillChoice c,
+  List headers,
+  List<List> train,
+  List<List> test,
+  List<List> missing,
+) {
+  if (test.length < 50 || c.selected != 'Leave blank') return;
+  final y = c.index;
+  final counts = <dynamic, int>{};
+  for (final r in train) {
+    counts[r[y]] = (counts[r[y]] ?? 0) + 1;
+    if (counts.length > 64) return;
+  }
+  if (counts.length < 2) return;
+  final labels = counts.keys.toList();
+  final models = <int, Map<dynamic, List<int>>>{};
+  for (int x = 0; x < headers.length && x < 24; x++) {
+    if (x == y ||
+        _sensitive.hasMatch(headers[x].toString().replaceAll('_', ' ')))
+      continue;
+    final table = <dynamic, List<int>>{};
+    for (final r in train) {
+      if (_blank(r[x])) continue;
+      (table[r[x]] ??= List.filled(labels.length, 0))[labels.indexOf(r[y])]++;
+      if (table.length > 32) break;
+    }
+    if (table.length >= 2 && table.length <= 32) models[x] = table;
+  }
+  if (models.length < 2) return;
+  dynamic predict(List r) {
+    final scores = [for (final l in labels) math.log(counts[l]!)];
+    int used = 0;
+    for (final e in models.entries) {
+      final bins = e.value[r[e.key]];
+      if (bins == null) continue;
+      used++;
+      for (int i = 0; i < labels.length; i++) {
+        scores[i] += math.log(
+          (bins[i] + 1) / (counts[labels[i]]! + e.value.length),
+        );
+      }
+    }
+    final top = scores.reduce(math.max);
+    final mass = scores.fold<double>(0, (a, b) => a + math.exp(b - top));
+    return used < 2 || 1 / mass < .95 ? null : labels[scores.indexOf(top)];
+  }
+
+  final base = _mode(train.map((r) => r[y]).toList());
+  int n = 0, hits = 0, baseline = 0;
+  for (final r in test) {
+    final guess = predict(r);
+    if (guess == null) continue;
+    n++;
+    if (guess == r[y]) hits++;
+    if (base == r[y]) baseline++;
+  }
+  if (n < 50 ||
+      hits < n * .95 ||
+      hits <= baseline ||
+      !missing.any((r) => predict(r) != null))
+    return;
+  c.selected = 'Local classifier';
+  c.methods[c.selected] = predict;
+  c.reason = _rate(hits, n) + '. Uncertain rows stay blank.';
+}
+
 List<FillChoice> learnFills(List<List> matrix) {
   if (matrix.length < 2) return [];
   final headers = matrix.first;
@@ -334,6 +444,7 @@ List<FillChoice> learnFills(List<List> matrix) {
       (i % 5 == 0 ? test : train).add(known[i]);
     }
     if (_relationships(c, headers, train, test, known, missing)) continue;
+    if (_history(c, headers, known, missing)) continue;
     if (_discover(c, headers, train, test, known, missing, numeric)) continue;
     final targets = train.map((r) => r[y]).toList();
     final baseline = numeric ? _median(targets.cast<num>()) : _mode(targets);
@@ -362,7 +473,9 @@ List<FillChoice> learnFills(List<List> matrix) {
     }
     final fallback = c.selected;
     c.selected = 'Leave blank';
-    c.reason = 'Low confidence. Review manually.';
+    c.reason = (c.historyNote + ' Low confidence. Review manually.').trim();
+    _classify(c, headers, train, test, missing);
+    if (c.selected != 'Leave blank') continue;
     if (winner != null) {
       final x = winner;
       final model = _groups(known, x, y, numeric);
