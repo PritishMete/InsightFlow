@@ -139,7 +139,7 @@ async function jsWriteQualityReportWorksheet(optionsJson) {
     const shouldActivate = opts.activate !== false;
 
     try {
-        if (!await window.insightflowRequireMutationAuthorization()) {
+        if (!await window.insightflowRequireMutationAuthorization(null, "worksheet.create")) {
         return { success: false, processedRows: 0, error: "Excel mutation authorization denied." };
     }
     return await Excel.run(async function (context) {

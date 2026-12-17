@@ -286,14 +286,28 @@ window.localExcelCounts = function(snapshot, source) {
     });
 };
 
-async function getInsightFlowSourceData(linkQuery) {
+async function _scannedRange(context, source, sheet) {
+    if (source.id && source.id !== sheet.id) throw Error("Source changed. Scan again.");
+    return source.rangeAddress
+        ? sheet.getRange(String(source.rangeAddress).split("!").pop())
+        : await _getLargestTableRange(context, sheet, true) || sheet.getUsedRange(true);
+}
+
+async function getInsightFlowSourceData(linkQuery, headersOnly = false) {
     await window.waitForOfficeReady();
     if (typeof Excel === "undefined") return null;
     try {
         return await Excel.run(async function(context) {
             const resolved = await _resolveScannedSource(context);
-            if (!resolved) return null;
+            if (!resolved || (resolved.source.id && resolved.source.id !== resolved.sheet.id)) return null;
             const {source, sheet} = resolved;
+            if (headersOnly) {
+                const range = await _scannedRange(context, source, sheet);
+                const header = range.getRow(0);
+                header.load("values");
+                await context.sync();
+                return JSON.stringify(header.values);
+            }
             if (linkQuery) {
                 const range = source.rangeAddress
                     ? sheet.getRange(String(source.rangeAddress).split("!").pop())
@@ -2179,6 +2193,44 @@ async function processExcelPipeline(optionsJson) {
  * rows. All filter steps are combined in one in-memory JS pass and the final
  * result is written to one new worksheet with batched range writes.
  */
+// Both filter engines write a matrix to a fresh sheet after authorization.
+async function _writeNewFilterSheet(context, requested, headers, rows, stepLines = []) {
+    if (!headers.length || !rows.length || !rows.every(Array.isArray)) {
+        throw Error("Invalid filter result.");
+    }
+    const sheets = context.workbook.worksheets;
+    sheets.load("items/name");
+    await context.sync();
+    const names = new Set(sheets.items.map(s => s.name.toLowerCase()));
+    const base = String(requested || "").trim().slice(0, 31) || "Filtered_Result";
+    let sheetName = base;
+    for (let n = 2; names.has(sheetName.toLowerCase()); n++) {
+        const suffix = "_" + n;
+        sheetName = base.slice(0, 31 - suffix.length) + suffix;
+    }
+    const outSheet = sheets.add(sheetName);
+    // Range.values interprets formula-like strings as expressions.
+    const literal = v => typeof v === "string" && /^\s*[=+\-@]/.test(v) ? "'" + v : v ?? "";
+    const top = outSheet.getRangeByIndexes(0, 0, 1, headers.length);
+    top.values = [headers.map(literal)];
+    top.format.font.bold = true;
+    const chunkSize = Math.max(1, Math.min(10000, Math.floor(100000 / headers.length)));
+    for (let start = 0; start < rows.length; start += chunkSize) {
+        const chunk = rows.slice(start, start + chunkSize);
+        outSheet.getRangeByIndexes(1 + start, 0, chunk.length, headers.length).values =
+            chunk.map(row => headers.map((_, i) => literal(row[i])));
+        if (start + chunkSize < rows.length) await context.sync();
+    }
+    outSheet.activate();
+    outSheet.getRangeByIndexes(0, 0, Math.min(rows.length + 1, 100), headers.length).select();
+    await context.sync();
+    return {
+        success: true, processedRows: rows.length, rowCount: rows.length, sheetName,
+        stepSummary: "Filtered locally in Excel. Wrote " + rows.length + " rows to '" + sheetName + "'.\n" + stepLines.join("\n"),
+        error: null
+    };
+}
+
 async function jsExecuteLocalFilterQuery(optionsJson) {
     await window.waitForOfficeReady();
     if (typeof Excel === "undefined") {
@@ -2208,6 +2260,7 @@ async function jsExecuteLocalFilterQuery(optionsJson) {
     const asNum = (v) => {
         if (typeof v === "number" && Number.isFinite(v)) return v;
         const s = String(v ?? "").replace(/[₹$€£,\s]/g, "");
+        if (!s) return null;
         const n = Number(s);
         return Number.isFinite(n) ? n : null;
     };
@@ -2232,31 +2285,29 @@ async function jsExecuteLocalFilterQuery(optionsJson) {
             const b2 = asNum(raw2);
             return aNum !== null && bNum !== null && b2 !== null && aNum >= bNum && aNum <= b2;
         }
-        return op === "equals" ? cellText === targetText : false;
+        if (op === "not_equals") return cellText !== targetText;
+        return op === "equals" && cellText === targetText;
     };
 
-    if (!await window.insightflowRequireMutationAuthorization()) {
+    if (!await window.insightflowRequireMutationAuthorization(null, "worksheet.create")) {
         return { success: false, processedRows: 0, error: "Excel mutation authorization denied." };
     }
     return await Excel.run(async function(context) {
-        let sourceRange;
-        if (opts.useActiveSelection) {
-            sourceRange = context.workbook.getSelectedRange();
-        } else {
-            const sourceName = String(opts.sourceSheet || "").trim();
-            if (!sourceName) return { success: false, processedRows: 0, error: "No source worksheet selected." };
-            const sourceSheet = context.workbook.worksheets.getItem(sourceName);
-            sourceRange = sourceSheet.getUsedRange();
+        const resolved = await _resolveScannedSource(context);
+        if (!resolved || !opts.sourceSheet || resolved.sheet.name !== opts.sourceSheet) {
+            return { success: false, processedRows: 0, error: "Source changed. Scan again." };
         }
-        sourceRange.load(["values", "rowCount", "columnCount"]);
+        const sourceRange = await _scannedRange(context, resolved.source, resolved.sheet);
+        sourceRange.load(["rowCount", "columnCount"]);
         await context.sync();
-
-        const values = sourceRange.values || [];
+        const values = await _readRangeValuesChunked(context, sourceRange, sourceRange.rowCount, sourceRange.columnCount);
         if (values.length < 2) return { success: false, processedRows: 0, error: "Dataset too small — needs at least a header row and one data row." };
         const headers = values[0].map(v => String(v ?? "").trim());
         let rows = values.slice(1).filter(row => row.some(v => String(v ?? "").trim() !== ""));
 
         const resolve = (requested) => {
+            const exact = headers.indexOf(requested);
+            if (exact >= 0) return exact;
             const wanted = normalize(requested);
             const names = headers.map(normalize);
             let idx = names.indexOf(wanted);
@@ -2300,37 +2351,7 @@ async function jsExecuteLocalFilterQuery(optionsJson) {
             if (!rows.length) return { success: false, processedRows: 0, error: "No matching data was found for the requested criteria in the current worksheet.\n\n(no rows returned)" };
         }
 
-        const requested = String(opts.requestedSheetName || "Filtered_Result").trim() || "Filtered_Result";
-        const sheetName = (requested + "_" + (Date.now() % 100000)).substring(0, 31);
-        const sheets = context.workbook.worksheets;
-        sheets.load("items/name");
-        await context.sync();
-        const existing = sheets.items.find(s => s.name === sheetName);
-        if (existing) existing.delete();
-        const outSheet = sheets.add(sheetName);
-        outSheet.getRangeByIndexes(0, 0, 1, headers.length).values = [headers];
-        outSheet.getRangeByIndexes(0, 0, 1, headers.length).format.font.bold = true;
-        const CHUNK = 10000;
-        for (let start = 0; start < rows.length; start += CHUNK) {
-            const chunk = rows.slice(start, start + CHUNK);
-            outSheet.getRangeByIndexes(1 + start, 0, chunk.length, headers.length).values = chunk.map(r => headers.map((_,i) => r[i] ?? ""));
-            await context.sync();
-        }
-        // Autofitting an entire large result range is surprisingly expensive in
-        // Office.js and can make a valid large result appear to be stuck. Keep
-        // the filter path deterministic and fast; Excel can still be resized
-        // manually by the user.
-        outSheet.activate();
-        outSheet.getRangeByIndexes(0, 0, Math.min(rows.length + 1, 100), headers.length).select();
-        await context.sync();
-        return {
-            success: true,
-            processedRows: rows.length,
-            rowCount: rows.length,
-            sheetName,
-            stepSummary: `Ran ${steps.length} step(s) locally in Excel and wrote the result to '${sheetName}' (${rows.length} rows):\n${stepLines.join("\n")}`,
-            error: null
-        };
+        return _writeNewFilterSheet(context, opts.requestedSheetName, headers, rows, stepLines);
     }).catch(err => ({ success: false, processedRows: 0, error: err.toString() }));
 }
 
@@ -2417,10 +2438,17 @@ async function jsWriteQueryResultToSheet(optionsJson) {
         });
     }
 
-    if (!await window.insightflowRequireMutationAuthorization()) {
+    if (opts.filterOutput && opts.createOnly !== true) {
+        return { success: false, processedRows: 0, error: "A filter requires a new worksheet." };
+    }
+    const action = opts.createOnly === true ? "worksheet.create" : undefined;
+    if (!await window.insightflowRequireMutationAuthorization(null, action)) {
         return { success: false, processedRows: 0, error: "Excel mutation authorization denied." };
     }
     return await Excel.run(async function (context) {
+        if (opts.filterOutput) {
+            return _writeNewFilterSheet(context, opts.targetSheetName, columns, rows);
+        }
         const workbook = context.workbook;
         // Resolve the exact scanned range, even if the report tab is active.
         // Only link values cross into the task pane. Excel copies the rest.

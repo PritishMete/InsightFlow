@@ -24,6 +24,12 @@
   };
 
   window.insightflowRequireMutationAuthorization = async function (resourceIdOverride, actionOverride) {
+    // A workspace grant may only be requested by an explicit create writer.
+    const initial = mutationAuthorization;
+    if (initial && (initial.action === "worksheet.create" || actionOverride === "worksheet.create") &&
+        (initial.action !== actionOverride || initial.resourceId || resourceIdOverride)) {
+      return false;
+    }
     const authz = mutationAuthorization
       ? {
           ...mutationAuthorization,
@@ -65,9 +71,10 @@
           body: JSON.stringify(body),
           credentials: "omit",
           cache: "no-store",
+          redirect: "error",
         }
       );
-      return response.status === 200;
+      return response.status === 200 && initial === mutationAuthorization;
     } catch (_) {
       // Fail closed: no network response means no Excel mutation.
       return false;
