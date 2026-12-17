@@ -254,6 +254,38 @@ async function _resolveScannedSource(context) {
     return {source, sheet};
 }
 
+// A single local worker per pane. Discard its cache on close, inactivity,
+// source change or cancellation. The Dart path remains available offline.
+let scanWorker, scanExpiry, cancelScan, scanSource;
+function clearLocalScan() {
+    clearTimeout(scanExpiry);
+    if (scanWorker) scanWorker.terminate();
+    scanWorker = null;
+    if (cancelScan) cancelScan(null);
+    cancelScan = null;
+}
+if (typeof window.addEventListener === 'function') window.addEventListener('pagehide', clearLocalScan);
+window.localExcelCounts = function(snapshot, source) {
+    return new Promise(resolve => {
+        if (cancelScan || scanSource !== source) clearLocalScan();
+        clearTimeout(scanExpiry);
+        cancelScan = resolve;
+        scanSource = source;
+        try {
+            if (!scanWorker) scanWorker = new Worker('/excel_scan_worker.js');
+            scanWorker.onerror = clearLocalScan;
+            scanWorker.onmessage = ({data}) => {
+                clearTimeout(scanExpiry);
+                cancelScan = null;
+                scanExpiry = setTimeout(clearLocalScan, 60000);
+                resolve(data);
+            };
+            scanExpiry = setTimeout(clearLocalScan, 10000);
+            scanWorker.postMessage(snapshot);
+        } catch (_) { clearLocalScan(); }
+    });
+};
+
 async function getInsightFlowSourceData(linkQuery) {
     await window.waitForOfficeReady();
     if (typeof Excel === "undefined") return null;
@@ -329,6 +361,7 @@ function _normaliseMatrix(matrix) {
     if (!rows.length) return [];
     const width = rows.reduce((m, row) => Math.max(m, row.length), 0);
     if (!width) return [];
+    if (rows.every(row => row.length === width)) return rows;
     return rows.map(row => {
         const out = Array.from(row);
         while (out.length < width) out.push("");
@@ -2454,20 +2487,6 @@ async function jsWriteQueryResultToSheet(optionsJson) {
         }
         let sheetName = String(opts.targetSheetName || "Query_Result").substring(0, 31);
 
-        const previousSheet = workbook.worksheets.getActiveWorksheet();
-        previousSheet.load("name");
-        let previousSelection = null;
-        try {
-            previousSelection = context.workbook.getSelectedRange();
-            previousSelection.load("address");
-        } catch (_) {
-            previousSelection = null;
-        }
-        await context.sync();
-
-        const previousSheetName = previousSheet.name;
-        const previousSelectionAddress = previousSelection ? previousSelection.address : null;
-
         const sheets = workbook.worksheets;
         sheets.load("items/name");
         await context.sync();
@@ -2480,13 +2499,13 @@ async function jsWriteQueryResultToSheet(optionsJson) {
                 sheetName = base.slice(0, 31 - suffix.length) + suffix;
             }
         }
-        for (let i = 0; i < sheets.items.length; i++) {
-            if (sheets.items[i].name === sheetName) {
-                sheets.items[i].delete();
-                break;
+        if (!opts.createOnly) {
+            const existing = sheets.items.find(item => item.name === sheetName);
+            if (existing) {
+                existing.delete();
+                await context.sync();
             }
         }
-        await context.sync();
 
         const outSheet = workbook.worksheets.add(sheetName);
         if (fillRange) {
@@ -2500,7 +2519,7 @@ async function jsWriteQueryResultToSheet(optionsJson) {
                     if (typeof v === "string") cell.numberFormat = [["@"]];
                     cell.values = [[v]];
                 }
-                await context.sync();
+                if (i + CHUNK_ROWS < opts.fillPatches.length) await context.sync();
             }
             outSheet.activate();
             await context.sync();

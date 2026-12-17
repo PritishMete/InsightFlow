@@ -122,4 +122,47 @@ void main() {
     ];
     expect(learnFills(rows).single.predict(rows.last), 'High');
   });
+
+  test('customer history uses repeated transactions beyond short sample', () {
+    final rows = <List>[
+      ['Customer ID', 'Plan'],
+      for (int i = 0; i < 12000; i++)
+        ['C' + (i % 1501).toString(), (i % 1501).isEven ? 'Gold' : 'Silver'],
+      ['C6', ''],
+      ['C9999', ''],
+    ];
+    final pick = learnFills(rows).single;
+    expect(pick.selected, contains('Customer history'));
+    expect(pick.predict(rows[12001]), 'Gold');
+    expect(pick.predict(rows.last), isNull);
+  });
+  test('unreliable history does not guess', () {
+    final rows = <List>[
+      ['Customer ID', 'Age'],
+      for (int i = 0; i < 2500; i++) ['C' + (i % 101).toString(), 18 + i % 53],
+      ['C2', ''],
+    ];
+    final pick = learnFills(rows).single;
+    expect(pick.selected, 'Leave blank');
+    expect(pick.reason, contains('history'));
+  });
+  test(
+    'joint evidence can validate a classifier without guessing on weak rows',
+    () {
+      final rows = <List>[
+        ['A', 'B', 'C', 'Outcome'],
+        for (int i = 0; i < 3000; i++)
+          [
+            for (int j = 0; j < 3; j++) (i % 2 + (i % 7 == j ? 1 : 0)) % 2,
+            i.isEven ? 'Left' : 'Right',
+          ],
+        [1, 1, 1, ''],
+        [1, 1, 0, ''],
+      ];
+      final pick = learnFills(rows).single;
+      expect(pick.selected, 'Local classifier');
+      expect(pick.predict(rows[3001]), 'Right');
+      expect(pick.predict(rows.last), isNull);
+    },
+  );
 }
