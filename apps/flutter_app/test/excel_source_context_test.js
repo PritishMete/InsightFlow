@@ -21,6 +21,13 @@ vm.createContext(context);vm.runInContext(source,context);
 context.window._onOfficeReady();
 
 async function main(){
+  // Without a digest, never encode workbook paths or sheet names for the API.
+  await assert.rejects(context.getInsightFlowWorkbookDatasetId("Secret"), /Secure workbook identification/);
+  context.crypto=context.window.crypto=require('crypto').webcrypto;
+  context.TextEncoder=TextEncoder;
+  const id=await context.getInsightFlowWorkbookDatasetId("Secret");
+  assert.match(id, /^ds_[0-9a-f]{64}$/);
+  assert.strictEqual(id,await context.getInsightFlowWorkbookDatasetId("Secret"));
   state.settings['InsightFlow.SourceWorksheet']=JSON.stringify({id:'sheet-source-1',name:'Restaurants'});
   const restored=await context.window.getInsightFlowSourceWorksheetName();
   assert.strictEqual(restored,'Restaurants');

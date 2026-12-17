@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import '../security/privacy_mode.dart';
 
 const String _defaultLocalLlmEndpoint = String.fromEnvironment(
   'INSIGHTFLOW_LOCAL_LLM_ENDPOINT',
@@ -95,6 +96,8 @@ class HttpLocalLlmProvider implements LocalLlmProvider {
   }
 
   Future<Map<String, dynamic>?> _postJson(String path, Map<String, dynamic> body) async {
+    // A loopback HTTP server is still a separate model provider.
+    if (secureLocalOnly) return null;
     final uri = endpoint.resolve(path.startsWith('/') ? path.substring(1) : path);
     if (!_isLoopbackHost(uri.host)) {
       throw StateError('Refusing to call non-local LLM endpoint: ${uri.host}');

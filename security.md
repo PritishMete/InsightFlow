@@ -16,7 +16,11 @@ Schema-intelligence reads require workspace analysis access and original-read pe
 
 ## Privacy
 
-The secure Excel path keeps raw workbook content local by default. `apps/flutter_app/lib/core/security/outbound_privacy_guard.dart`, privacy-mode settings, and backend policy controls limit outbound data. Do not log raw workbook values, identifiers, tokens, cookies, credentials, or response bodies.
+The secure Excel path processes workbook data in the task pane. Local workbook and local file command and filter planning have no remote fallback. Treat a question as private because it can contain a pasted row, a name or a filter value. Do not send questions, headers, sheet names, samples, rows or results to a model, including a loopback model API. A denylist of JSON field names or a sample of cell values cannot enforce this policy.
+
+The local planner uses a bounded set of operations and exact column filters. Unsupported requests may need rephrasing. Categorization and sentiment use in-process rules. Model feedback and training submissions are disabled in secure mode. Any future code or SQL planner must keep literals, column mappings and execution local, validate operations and never execute arbitrary model code. No external schema sharing is enabled.
+
+Sign-in, sanitized diagnostics and worksheet permissions still require network access. Permissions can include a workspace ID, action and opaque resource ID. Dataset IDs require a Web Crypto digest. Cross-currency conversion fetches the same set of public USD quotes from the existing backend and calculates the cross rate locally. Managed datasets, explicit cloud uploads and Office file synchronization have separate data flows. Do not log raw workbook values, identifiers, tokens, cookies, credentials or response bodies.
 
 ## Secrets
 

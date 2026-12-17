@@ -2,6 +2,8 @@
 
 ## Current verified state
 
+- The local workbook privacy change is under review. Its automated tests cover planner traffic and worksheet identification. Production network verification remains pending.
+
 - Power BI Desktop has a dedicated HTTPS entry candidate. Live login verification is pending.
 
 - Last source audit: 2026-11-25.
@@ -172,3 +174,10 @@ partition grouping for within-group ranking; actual router calls are counted.
 Live pre-change complex tests found an average-reference SQL error (15.387s),
 incorrect partition ranking (12.082s), and multi-metric output (16.688s).
 The five-second goal requires post-deployment measurements; no guarantee is claimed.
+
+### 2026-12-17 — Local workbook privacy
+
+Removed outbound planning for local commands and filters. Keep literal values in
+the task pane, block model submissions including loopback, and use a fixed list
+of exchange rates independent of worksheet values. The managed server query
+route is separate. Do not infer live traffic behavior from mock HTTP tests.
