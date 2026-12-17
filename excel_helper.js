@@ -321,13 +321,9 @@ async function getInsightFlowSourceData(linkQuery) {
                 await context.sync();
                 matrix = _normaliseMatrix(await _readRangeValuesChunked(
                     context, range, range.rowCount, range.columnCount));
-                console.log("[SOURCE CONTEXT] reading persisted source range:", range.address,
-                    "shape:", _matrixShape(matrix));
             } else {
                 const range = await _getLargestTableRange(context, sheet) || await _getUsedRangeData(context, sheet);
                 matrix = _normaliseMatrix(range && range.values);
-                console.log("[SOURCE CONTEXT] reading persisted source worksheet:", sheet.name,
-                    "shape:", _matrixShape(matrix));
             }
             return JSON.stringify(matrix);
         });
@@ -345,14 +341,6 @@ window.getInsightFlowSourceData = getInsightFlowSourceData;
 function _isMeaningfulMatrix(matrix) {
     return Array.isArray(matrix) && matrix.length > 0 &&
         matrix.some(row => Array.isArray(row) && row.some(v => v !== null && v !== undefined && String(v).trim() !== ""));
-}
-
-function _matrixShape(matrix) {
-    if (!Array.isArray(matrix)) return { rows: 0, cols: 0 };
-    return {
-        rows: matrix.length,
-        cols: matrix.reduce((m, row) => Math.max(m, Array.isArray(row) ? row.length : 0), 0)
-    };
 }
 
 function _normaliseMatrix(matrix) {
@@ -502,9 +490,6 @@ async function getSheetData(sheetName) {
             if (!range) range = await _getUsedRangeData(context, sheet);
 
             const matrix = _normaliseMatrix(range && range.values);
-            console.log("[DATA SOURCE] named sheet:", sheetName,
-                "range:", range ? range.address : null,
-                "shape:", _matrixShape(matrix));
             return JSON.stringify(matrix);
         });
     } catch (err) {
@@ -557,10 +542,6 @@ async function getSelectedExcelData() {
             }
 
             const matrix = _normaliseMatrix(sourceRange && sourceRange.values);
-            console.log("[DATA SOURCE] active selection:", selected ? selected.address : "<non-cell selection>",
-                "sheet:", activeSheet.name,
-                "dataset range:", sourceRange ? sourceRange.address : null,
-                "shape:", _matrixShape(matrix));
             return JSON.stringify(matrix);
         });
     } catch (err) {
@@ -2610,8 +2591,8 @@ async function getInsightFlowWorkbookDatasetId(sourceSheetName) {
     return "ds_" + Array.from(new Uint8Array(digest))
       .map((b) => b.toString(16).padStart(2, "0")).join("");
   }
-  return "ds_" + btoa(unescape(encodeURIComponent(seed)))
-    .replace(/[^A-Za-z0-9]/g, "").slice(0, 120);
+  // Never substitute a reversible workbook URL and sheet name for a digest.
+  throw new Error("Secure workbook identification is unavailable.");
 }
 
 async function createInsightFlowWorkingCopy(sourceSheetName, workingCopyId) {
