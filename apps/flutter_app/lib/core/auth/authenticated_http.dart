@@ -730,38 +730,21 @@ Future<Map<String, dynamic>?> requestWorkingCopy({
   return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
 }
 
-Future<bool> authorizeExcelWorksheetCreation({
+/// Prepare credentials only. Each create-only Office writer must obtain a
+/// fresh server decision via insightflowRequireMutationAuthorization before
+/// entering Excel.run. No permission decision is cached in the task pane.
+Future<bool> prepareExcelWorksheetCreation({
   required String backendBaseUrl,
 }) async {
-  if (insightFlowWorkspaceId.isEmpty) {
-    clearExcelMutationAuthorization();
-    return false;
-  }
-
+  clearExcelMutationAuthorization();
+  final workspace = insightFlowWorkspaceId;
+  if (workspace.isEmpty) return false;
   try {
-    // A Quality_Report is a new output worksheet. It does not edit the
-    // selected source worksheet, so authorize it with the workspace-level
-    // worksheet.create permission rather than excel.mutate.original.
-    final headers = await authHeaders();
-    final response = await http.post(
-      Uri.parse(
-        '${backendBaseUrl.replaceAll(RegExp(r'/+$'), '')}/v1/authz/check',
-      ),
-      headers: {...headers, 'Content-Type': 'application/json'},
-      body: jsonEncode({
-        'workspace_id': insightFlowWorkspaceId,
-        'action': 'worksheet.create',
-      }),
-    );
-    if (response.statusCode != 200) {
-      clearExcelMutationAuthorization();
-      return false;
-    }
-
     final token = await _requireSupabaseAccessToken();
+    if (workspace != insightFlowWorkspaceId) return false;
     await setExcelMutationAuthorization(
       idToken: token,
-      workspaceId: insightFlowWorkspaceId,
+      workspaceId: workspace,
       resourceId: '',
       action: 'worksheet.create',
       backendBaseUrl: backendBaseUrl,

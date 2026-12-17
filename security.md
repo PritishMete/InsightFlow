@@ -20,6 +20,8 @@ The secure Excel path processes workbook data in the task pane. Local workbook a
 
 The local planner uses a bounded set of operations and exact column filters. Unsupported requests may need rephrasing. Categorization and sentiment use in-process rules. Model feedback and training submissions are disabled in secure mode. Any future code or SQL planner must keep literals, column mappings and execution local, validate operations and never execute arbitrary model code. No external schema sharing is enabled.
 
+The Excel writer requests one fresh server decision for each worksheet creation. Flutter prepares credentials and clears them after the operation. Only writers explicitly requesting `worksheet.create` can use that workspace context. A failed check or changed context blocks the write. Filters create a new sheet and never retry a denied request through a different writer.
+
 Sign-in, sanitized diagnostics and worksheet permissions still require network access. Permissions can include a workspace ID, action and opaque resource ID. Dataset IDs require a Web Crypto digest. Cross-currency conversion fetches the same set of public USD quotes from the existing backend and calculates the cross rate locally. Managed datasets, explicit cloud uploads and Office file synchronization have separate data flows. Do not log raw workbook values, identifiers, tokens, cookies, credentials or response bodies.
 
 ## Secrets

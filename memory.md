@@ -2,7 +2,7 @@
 
 ## Current verified state
 
-- The local workbook privacy change is under review. Its automated tests cover planner traffic and worksheet identification. Production network verification remains pending.
+- PR #305 shipped local workbook planning. The follow-up routes both filter writers through a single fresh worksheet permission check, preserves the scanned range and creates a separate result. Repeat the synthetic Excel network audit after deployment.
 
 - Power BI Desktop has a dedicated HTTPS entry candidate. Live login verification is pending.
 

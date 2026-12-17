@@ -153,11 +153,11 @@ Future<Map<String,dynamic>?> localExcelCounts(String snapshot, String source) as
 }
 
 @JS('getInsightFlowSourceData')
-external JSPromise<JSString?> _getInsightFlowSourceData(JSString? linkQuery);
+external JSPromise<JSString?> _getInsightFlowSourceData(JSString? linkQuery, JSBoolean headersOnly);
 
-Future<String?> getInsightFlowSourceData([String? linkQuery]) async {
+Future<String?> getInsightFlowSourceData([String? linkQuery, bool headersOnly = false]) async {
   try {
-    final result = await _getInsightFlowSourceData(linkQuery?.toJS).toDart;
+    final result = await _getInsightFlowSourceData(linkQuery?.toJS, headersOnly.toJS).toDart;
     if (result == null || result.isNull || result.isUndefined) return null;
     return result.toDart;
   } catch (_) {
@@ -229,8 +229,14 @@ Future<String?> fetchSheetData(String sheetName) async {
 /// Executes a filter-only query directly inside Office.js. This keeps the
 /// workbook data in Excel and avoids the expensive Excel -> Dart JSON -> Dart
 /// row filtering -> JSON -> Excel round-trip used by the legacy local path.
+@JS('jsExecuteLocalFilterQuery')
+external JSFunction? get _localFilterBridge;
+
 Future<Map<String, dynamic>> executeLocalFilterQuery(String optionsJson) async {
   try {
+    if (_localFilterBridge == null) {
+      return {'success': false, 'bridgeUnavailable': true};
+    }
     final jsObj = await _jsExecuteLocalFilterQuery(optionsJson.toJS).toDart;
     if (jsObj == null || jsObj.isNull || jsObj.isUndefined) {
       return {"success": false, "error": "Unknown Excel filter interop error"};
@@ -561,6 +567,7 @@ Future<Map<String, dynamic>> writeQueryResultToSheet(String optionsJson) async {
     final response = PipelineResponse._(jsObj);
     return {
       "success": response.success,
+      "sheetName": response.sheetName,
       "processedRows": response.processedRows,
       "error": response.error,
     };

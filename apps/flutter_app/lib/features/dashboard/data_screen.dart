@@ -884,7 +884,9 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       if (!availableSheets.contains(selected)) {
         throw "The selected source worksheet '$selected' is no longer available. Choose another worksheet.";
       }
-      if (!await persistSelectedSourceWorksheet(selected)) {
+      // Saving the same name again would discard the scanned range.
+      if (await getInsightFlowSourceWorksheetName() != selected &&
+          !await persistSelectedSourceWorksheet(selected)) {
         throw "Could not save '$selected' as the analytical source worksheet. Select it again and retry.";
       }
       if (mounted) {
@@ -939,7 +941,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     if (!kIsWeb) return;
     String? rawData;
     if (!useActiveSelection && selectedSourceSheet != null) {
-      rawData = await getInsightFlowSourceData();
+      rawData = await getInsightFlowSourceData(null, true);
       rawData ??= await fetchSheetData(selectedSourceSheet!);
     } else {
       rawData = await safeFetchActiveSheetData();
@@ -3242,10 +3244,10 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
   Future<Map<String, dynamic>> _withWorksheetCreationAuthorization(
     Future<Map<String, dynamic>> Function() write,
   ) async {
-    final authorized = await authorizeExcelWorksheetCreation(
+    final prepared = await prepareExcelWorksheetCreation(
       backendBaseUrl: _backendBaseUrl,
     );
-    if (!authorized) {
+    if (!prepared) {
       throw StateError('Worksheet creation authorization denied.');
     }
 
@@ -4568,23 +4570,23 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       // Pizza Hut, Domino's, McDonald's, KFC, or any other value follows the
       // exact same execution path. Uploaded files still use the Dart fallback.
       if (!matchAny && !steps.any((s) => s.containsKey("compareColumn")) && kIsWeb && dataSourceMode != DataSourceMode.uploadedFile) {
-        final fastResult = await executeLocalFilterQuery(
-          json.encode({
-            "sourceSheet": useActiveSelection ? null : selectedSourceSheet,
-            "useActiveSelection": useActiveSelection,
-            "steps": steps,
-            "requestedSheetName": requestedSheetName,
-          }),
+        final request = json.encode({
+          'sourceSheet': selectedSourceSheet,
+          'steps': steps,
+          'requestedSheetName': _sanitizeSheetName(requestedSheetName),
+        });
+        final fastResult = await _withWorksheetCreationAuthorization(
+          () => executeLocalFilterQuery(request),
         );
-        if (fastResult["success"] == true) {
-          return fastResult;
-        }
-        // Do not silently lose compatibility if the Office.js fast path is
-        // unavailable in an older host; fall through to the existing local
-        // executor, which is still fully generic and private.
+        // Only an absent bridge can use the older local writer. A denial,
+        // no matches or a partial write must never trigger another attempt.
+        if (fastResult['bridgeUnavailable'] != true) return fastResult;
       }
 
-      final String? jsonString = await _fetchSourceData();
+      // A failed scan read must never widen a selection to the entire sheet.
+      final String? jsonString = kIsWeb && dataSourceMode != DataSourceMode.uploadedFile
+          ? await getInsightFlowSourceData()
+          : await _fetchSourceData();
       if (jsonString == null || jsonString.isEmpty) {
         return {
           "success": false,
@@ -4703,19 +4705,16 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         "${requested}_${DateTime.now().millisecondsSinceEpoch % 100000}",
       );
 
-      final writeResult = await writeQueryResultToSheet(
-        json.encode({
-          "targetSheetName": targetSheetName,
-          "columns": headerRow,
-          "rows": current.map((row) {
-            final m = <String, dynamic>{};
-            for (int i = 0; i < headerRow.length; i++) {
-              final key = headerRow[i]?.toString() ?? "Column_${i + 1}";
-              m[key] = i < row.length ? row[i] : null;
-            }
-            return m;
-          }).toList(),
-        }),
+      // Retain column order and duplicate/blank headers in the local matrix.
+      final request = json.encode({
+        'targetSheetName': targetSheetName,
+        'createOnly': true,
+        'filterOutput': true,
+        'columns': headerRow,
+        'rows': current,
+      });
+      final writeResult = await _withWorksheetCreationAuthorization(
+        () => writeQueryResultToSheet(request),
       );
 
       if (writeResult["success"] != true) {
@@ -4726,12 +4725,13 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         };
       }
 
+      final output = writeResult['sheetName'] ?? targetSheetName;
       final stepSummary =
-          "Ran ${steps.length} step(s) locally in order and wrote the result to '$targetSheetName' "
+          "Ran ${steps.length} step(s) locally in order and wrote the result to '$output' "
           "(${current.length} rows):\n${stepLines.join('\n')}";
       return {
         "success": true,
-        "sheetName": targetSheetName,
+        "sheetName": output,
         "rowCount": current.length,
         "stepSummary": stepSummary,
       };
