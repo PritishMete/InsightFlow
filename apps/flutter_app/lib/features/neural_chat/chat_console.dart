@@ -144,12 +144,12 @@ class ChatConsole extends StatelessWidget {
         if (!identical(state.activeKeyMessage, msg) ||
             state.keySource != state.selectedSourceSheet) return bubble;
         final choices = msg['keyOptions'] as List;
-        if (choices.isEmpty) return bubble;
+        if (choices.isEmpty && state.fills.isEmpty) return bubble;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             bubble,
-            KeyPicker(
+            if (choices.isNotEmpty) KeyPicker(
               choices: choices,
               selectedKey: state.selectedKey,
               onSelect: state.chooseKey,
@@ -159,6 +159,31 @@ class ChatConsole extends StatelessWidget {
                   ? null
                   : state.createKeySheet,
             ),
+            if (state.fills.isNotEmpty && state.keySource != null) ...[
+              const SizedBox(height: 12),
+              const Text('Missing values (local only)', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              for (final c in state.fills) ...[
+                const SizedBox(height: 10),
+                Text('${c.name} (${c.count} missing)', style: const TextStyle(color: Colors.white)),
+                Text(c.reason, style: const TextStyle(color: Colors.white70)),
+                DropdownButton<String>(
+                  isExpanded: true,
+                  dropdownColor: const Color(0xff233443),
+                  style: const TextStyle(color: Colors.white),
+                  value: c.selected,
+                  items: [for (final label in c.methods.keys)
+                    DropdownMenuItem(value: label, child: Text(label, overflow: TextOverflow.ellipsis))],
+                  onChanged: state.filling || c.methods.length == 1 ? null :
+                    (v) { if (v != null) state.selectFill(c, v); },
+                ),
+              ],
+              ElevatedButton(
+                onPressed: state.filling || !state.fills.any((c) => c.selected != 'Leave blank')
+                    ? null : state.applyFills,
+                child: Text(state.filling ? 'Creating...' : 'Apply to new sheet'),
+              ),
+              Text(state.fillStatus, style: const TextStyle(color: Colors.white)),
+            ],
           ],
         );
       },
