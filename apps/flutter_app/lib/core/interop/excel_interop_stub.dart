@@ -132,3 +132,5 @@ Future<Map<String, dynamic>> createNativeExcelChart(String optionsJson) async {
     "error": "Native Excel chart creation is only available via Excel Web Add-ins.",
   };
 }
+
+Future<Map<String,dynamic>> writeLocalSalesReport(String report) async => {'success':false};

@@ -130,6 +130,13 @@ Future<String?> getActiveWorksheetName() async {
   }
 }
 
+@JS('writeLocalSalesReport')
+external JSPromise<JSString> _writeLocalSalesReport(JSString report);
+Future<Map<String,dynamic>> writeLocalSalesReport(String report) async {
+  final output = await _writeLocalSalesReport(report.toJS).toDart;
+  return jsonDecode(output.toDart) as Map<String,dynamic>;
+}
+
 @JS('localExcelCounts')
 external JSPromise<JSString?> _localExcelCounts(JSString snapshot, JSString source);
 

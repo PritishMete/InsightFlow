@@ -1,4 +1,6 @@
 // lib/features/dashboard/data_screen.dart
+import '../neural_chat/report_request.dart';
+import '../neural_chat/sales_report.dart';
 import '../neural_chat/local_fill.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -2020,6 +2022,39 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     return supabaseAuthHeaders(resourceId: id?.isNotEmpty == true ? id : sheet);
   }
 
+  Future<void> _runSalesRequest(String query, ReportIntent intent) async {
+    var answer = 'No worksheet was created.';
+    try {
+      if (intent == ReportIntent.other) {
+        answer = 'No report created. Try "Create a business dashboard by region" or "Analyze monthly sales trends". Request one at a time.';
+        return;
+      }
+      final source = await _fetchSourceData();
+      if (source == null || source.isEmpty) {
+        answer = 'Scan a sales worksheet first.';
+        return;
+      }
+      final report = salesReport(decodeSourceMatrix(source), query);
+      final output = await _withWorksheetCreationAuthorization(
+        () => writeLocalSalesReport(json.encode(report)),
+      );
+      answer = output['success'] == true
+          ? "${report['summary']} Open ${output['sheet']}.${output['note'] ?? ''}"
+          : 'Report creation failed. Check worksheet permissions and try again.';
+    } on FormatException catch (error) {
+      answer = error.message;
+    } catch (_) {
+      answer = 'Unable to create the report. Check the source and worksheet permissions.';
+    } finally {
+      if (mounted) {
+        setState(() {
+          isSearchingChat = false;
+          chatHistory.add({'sender':'system','text':answer});
+        });
+      }
+    }
+  }
+
   Future<void> processChatQuery() async {
     final query = chatController.text.trim();
     if (query.isEmpty) return;
@@ -2033,6 +2068,14 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     if (isManagedDatasetSession) {
       await _executeSmartQuery(query);
       return;
+    }
+    // Only direct user chat may start these reports. Never route a scan here.
+    if (kIsWeb && isRunningInsideOffice && dataSourceMode != DataSourceMode.uploadedFile) {
+      final intent = reportRequest(query);
+      if (intent != null) {
+        await _runSalesRequest(query, intent);
+        return;
+      }
     }
     final lowerQuery = query.toLowerCase();
     if (dataSourceMode != DataSourceMode.uploadedFile && kIsWeb) {
