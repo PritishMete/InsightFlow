@@ -14,6 +14,7 @@ from typing import Any
 from fastapi import FastAPI, UploadFile, File, Form, Request, HTTPException, Header
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
+from core.powerbi_cors import PowerBICors
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 from sqlalchemy import inspect as sqlalchemy_inspect
@@ -533,6 +534,7 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=_INSIGHTFLOW_CORS_HEADERS,
 )
+app.add_middleware(PowerBICors)
 
 # ── Centralized Transformation Engine (new, additive) ────────────────────
 # Single engine instance — it's stateless (holds no dataframe/session data

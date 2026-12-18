@@ -181,3 +181,16 @@ Removed outbound planning for local commands and filters. Keep literal values in
 the task pane, block model submissions including loopback, and use a fixed list
 of exchange rates independent of worksheet values. The managed server query
 route is separate. Do not infer live traffic behavior from mock HTTP tests.
+
+## Power BI Desktop authentication
+The sandbox cannot reliably run CAPTCHA and the API rejected opaque preflights.
+The existing /powerbi test entry offers a one-time code field. Open
+https://insightflow-3e8.pages.dev/?powerbi=connect in a top-level browser,
+sign in, then explicitly generate a code. Only enter it in a trusted report.
+The browser uses nonpersistent auth and the existing encrypted, single-use
+180-second handoff. Magic links require the connect callback URL to be allowed
+in Supabase and opened in the same browser profile. Verify this on release.
+The API permits credential-free sandbox CORS only for capability claim and
+bearer-authenticated account, invitation and overview reads. Other API calls
+remain subject to existing origin restrictions. No report data is imported.
+Deploy the backend and web build together. Test both methods in Desktop.

@@ -5,6 +5,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'auth_captcha.dart';
+import 'powerbi_mode.dart';
+import 'powerbi_pairing.dart';
 import 'excel_auth_diagnostics.dart';
 import '../config/backend_origin.dart';
 import '../interop/excel_auth_bridge.dart';
@@ -83,7 +85,7 @@ class InsightFlowSupabaseAuthService {
       FlutterAuthClientOptions(
         authFlowType: AuthFlowType.pkce,
         detectSessionInUri: true,
-        persistSession: shouldPersistSupabaseSession(
+        persistSession: !powerBiConnect && !powerBiReport && shouldPersistSupabaseSession(
           isExcelAuthDialog: ExcelAuthBridge.isAuthDialog,
         ),
         autoRefreshToken: true,
@@ -315,7 +317,7 @@ class InsightFlowSupabaseAuthService {
         email: email.trim(),
         shouldCreateUser: false,
         captchaToken: captchaToken,
-        emailRedirectTo: InsightFlowSupabaseConfig.authRedirectUrl,
+        emailRedirectTo: powerBiConnect ? powerBiUrl : InsightFlowSupabaseConfig.authRedirectUrl,
       ).timeout(const Duration(seconds: 30));
     } on AuthException catch (error) {
       // Give unknown addresses the same acknowledgement as registered ones.

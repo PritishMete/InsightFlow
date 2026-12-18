@@ -1,0 +1,196 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import '../../core/auth/authenticated_http.dart' show insightFlowBackendBaseUrl;
+import '../../core/auth/powerbi_pairing.dart';
+import '../../core/auth/supabase_auth_service.dart';
+
+class PowerBiGate extends StatefulWidget {
+  const PowerBiGate({super.key, this.email});
+  final String? email;
+  @override
+  State<PowerBiGate> createState() => _PowerBiGateState();
+}
+
+class _PowerBiGateState extends State<PowerBiGate> {
+  final _input = TextEditingController();
+  final _client = http.Client();
+  Timer? _expiry;
+  String? _code, _error;
+  bool _busy = false;
+  bool get _browser => widget.email != null;
+
+  @override
+  void dispose() {
+    _expiry?.cancel();
+    _input.dispose();
+    _client.close();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final pairing = PowerBiPairing(_client, insightFlowBackendBaseUrl);
+    final auth = InsightFlowSupabaseAuthService.client.auth;
+    try {
+      if (_browser) {
+        final session = auth.currentSession!;
+        if (session.user.emailConfirmedAt == null ||
+            session.user.email != widget.email) {
+          throw StateError('Sign in again');
+        }
+        auth.stopAutoRefresh();
+        final start = Stopwatch()..start();
+        final code = await pairing.issue(
+          session.accessToken,
+          session.refreshToken!,
+        );
+        if (!mounted) return;
+        setState(() => _code = code);
+        _expiry = Timer(const Duration(minutes: 3) - start.elapsed, () {
+          if (mounted) {
+            setState(() {
+              _code = null;
+              _error = 'Code expired. Reload this page to sign in again.';
+            });
+          }
+        });
+      } else {
+        final token = await pairing.redeem(_input.text);
+        if (!mounted || auth.currentSession != null) return;
+        _input.clear();
+        await auth.setSession(token);
+        // AuthGate observes the session and performs normal workspace authorization.
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _error = _browser
+              ? 'Could not create a code. Reload this page and sign in again.'
+              : 'Could not connect. Check your connection and use a fresh code from InsightFlow.';
+          if (!_browser) _busy = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xff0d0f14),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(22),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 390),
+              child: DefaultTextStyle(
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 15,
+                  height: 1.5,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'InsightFlow AI',
+                      style: TextStyle(
+                        color: Color(0xff78dfb8),
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Connect Power BI',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    if (_browser) ...[
+                      Text('Signed in as ${widget.email}'),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Only enter the code in your trusted InsightFlow report. Anyone with the code can sign in as you. Never share it.',
+                      ),
+                      if (_code != null) ...[
+                        const SizedBox(height: 16),
+                        SelectableText(
+                          _code!,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 19,
+                            fontFamily: 'monospace',
+                          ),
+                        ),
+                        const Text(
+                          'Use once within 3 minutes. Close this tab after connecting.',
+                        ),
+                      ],
+                    ] else ...[
+                      const Text(
+                        '1. Open this address in your browser and sign in with your password or magic link.',
+                      ),
+                      const SizedBox(height: 10),
+                      const SelectableText(
+                        powerBiUrl,
+                        style: TextStyle(color: Color(0xff78dfb8)),
+                      ),
+                      const SizedBox(height: 16),
+                      const Text(
+                        '2. Generate your own one-time code and enter it here.',
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _input,
+                        enabled: !_busy,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        obscureText: true,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: const InputDecoration(
+                          hintText: 'One-time code',
+                          hintStyle: TextStyle(color: Colors.white54),
+                          border: OutlineInputBorder(),
+                        ),
+                        onSubmitted: (_) => _submit(),
+                      ),
+                    ],
+                    const SizedBox(height: 18),
+                    if (_error != null)
+                      Text(
+                        _error!,
+                        style: const TextStyle(color: Colors.orangeAccent),
+                      ),
+                    if (!_busy || (_code == null && _error == null))
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xff78dfb8),
+                          foregroundColor: Colors.black,
+                        ),
+                        onPressed: _busy ? null : _submit,
+                        child: Text(
+                          _busy
+                              ? 'Connecting…'
+                              : _browser
+                              ? 'Generate one-time code'
+                              : 'Connect',
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
