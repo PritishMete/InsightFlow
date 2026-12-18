@@ -3,7 +3,7 @@
 <head>
   <base href="/">
   <meta charset="UTF-8">
-  <meta name="detail-analysis-build-id" content="739b5d7dbe6b656208b3a64e6ab5d161d58269ba">
+  <meta name="detail-analysis-build-id" content="40f15fa8959d13433891f33923ec3f3172de8545">
   <meta name="google-signin-client_id" content="791927014116-q7fn5ki7os8qtf2i3orm5rqk54b8e46i.apps.googleusercontent.com">
   <title>InsightFlow</title>
   <script src="powerbi_browser.js"></script>
@@ -74,6 +74,7 @@
 
   <!-- Local worksheet engines load before Flutter. Secure query execution is
        entirely in-page and never posts workbook rows to a server. -->
+  <script src="excel_privacy_guard.js"></script>
   <script src="excel_authorization_guard.js"></script>
   <script src="excel_data_processor.js"></script>
   <script src="excel_helper.js"></script>
@@ -97,7 +98,7 @@
 
     // Flutter reads buildConfig while evaluating the bootstrap script, so it
     // must be installed before the script is appended to the document.
-    var buildCommit = "739b5d7dbe6b656208b3a64e6ab5d161d58269ba";
+    var buildCommit = "40f15fa8959d13433891f33923ec3f3172de8545";
     window._flutter = window._flutter || {};
     window._flutter.buildConfig = {
       builds: [{
