@@ -1,11 +1,19 @@
+import 'dart:js_interop';
 import 'package:web/web.dart' as web;
 import '../config/backend_origin.dart';
+
+// JS checks frame identity. Dart equality on a cross-origin WindowProxy
+// can trigger a forbidden read of the Dart dispatch record.
+@JS('window.__insightFlowReport')
+external JSBoolean? get _report;
+@JS('window.__insightFlowTopLevel')
+external JSBoolean? get _topLevel;
 
 const _site = 'https://insightflow-3e8.pages.dev';
 final powerBiReport =
     !insightFlowStagingBuild &&
     web.window.origin == 'null' &&
-    web.window.top != web.window &&
+    _report?.toDart == true &&
     {
       '$_site/powerbi',
       '$_site/powerbi.html',
@@ -13,6 +21,6 @@ final powerBiReport =
 final powerBiConnect =
     !insightFlowStagingBuild &&
     web.window.origin == _site &&
-    web.window.top == web.window &&
+    _topLevel?.toDart == true &&
     Uri.base.path == '/' &&
     Uri.base.queryParameters['powerbi'] == 'connect';

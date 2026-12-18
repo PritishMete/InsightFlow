@@ -13,6 +13,7 @@
   <!-- Office.js may disable History methods even in a standalone browser.
        Capture native methods before loading the first external script. -->
   <script>
+    window.__insightFlowTopLevel = window.self === window.top;
     var insightFlowNativeHistory = (function () {
       try {
         return { pushState: window.history.pushState, replaceState: window.history.replaceState };
