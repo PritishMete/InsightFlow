@@ -29,6 +29,8 @@ async function checkBrowserLifecycle() {
   assert.equal(summary.requests[0].rawValuesDetected, false);
   assert.equal(summary.requests[0].columnNamesDetected, false);
   assert.equal(summary.requests[0].queryTextDetected, false);
+  assert.equal(typeof summary.requests[0].timestamp, "string");
+  assert.equal(summary.requests[0].credentialsOrTokensDetected, false);
   assert.equal(ctx.fetch, original);
 }
 

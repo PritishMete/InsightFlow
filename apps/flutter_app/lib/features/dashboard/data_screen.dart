@@ -190,6 +190,9 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
   // ── Analysis ──────────────────────────────────────────────────────────────
   Map<String, dynamic>? analysisData;
   bool isLoading = false;
+  Duration? lastScanDuration;
+  Duration _scanElapsed = Duration.zero;
+  Timer? _scanTimer;
   String? _managedLoadError;
   late String _selectedView = _validView(widget.initialView);
   String get selectedView => _selectedView;
@@ -199,6 +202,9 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       RefreshNavigation.write('analysis_view', _selectedView);
     }
   }
+
+  String _scanDurationLabel(Duration duration) =>
+      'Scan duration: ${(duration.inMilliseconds / 1000).toStringAsFixed(2)} s';
 
   String _validView(String value) =>
       views.any((view) => view['id'] == value) ? value : 'ALL_SYSTEMS';
@@ -770,6 +776,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     tableBuilderColumnCountController.dispose();
     tableBuilderTargetSheetController.dispose();
     colorCodeColumnLetterController.dispose();
+    _scanTimer?.cancel();
     super.dispose();
   }
 
@@ -3212,6 +3219,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       "activate": activate,
       "datasetName": datasetName ?? "Dataset",
       "generatedAt": DateTime.now().toLocal().toString(),
+      "scanDurationMs": lastScanDuration?.inMilliseconds,
       "rows": rows,
       "columns": columns,
       "columnNames": columnNameList,
@@ -6292,6 +6300,8 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     }
     setState(() {
       isLoading = true;
+      lastScanDuration = null;
+      _scanElapsed = Duration.zero;
       activeKeyMessage = null;
       fills = [];
       _fillSnapshot = null;
@@ -6300,6 +6310,11 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       fillStatus = '';
       selectedKey = null;
       _managedLoadError = null;
+    });
+    final scanStartedAt = Stopwatch()..start();
+    _scanTimer?.cancel();
+    _scanTimer = Timer.periodic(const Duration(milliseconds: 100), (_) {
+      if (mounted && isLoading) setState(() => _scanElapsed = scanStartedAt.elapsed);
     });
     try {
       if (developerAudit) {
@@ -6350,6 +6365,8 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
             ? Map<String, dynamic>.from(decoded['unique_values'] as Map)
             : <String, dynamic>{};
         setState(() {
+          lastScanDuration = scanStartedAt.elapsed;
+          _scanElapsed = lastScanDuration!;
           detectedHeaders = cleanHeaders;
           selectedFilterColumn ??= cleanHeaders.first;
           pivotRowFields = [cleanHeaders.first];
@@ -6478,6 +6495,8 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
                   (value is int ? value : int.tryParse(value.toString()) ?? 0),
             );
         final duplicateRowCount = clientStats['duplicate_row_count'] as int? ?? 0;
+        lastScanDuration = scanStartedAt.elapsed;
+        _scanElapsed = lastScanDuration!;
         setState(() {
           analysisData = {
             "summary": {
@@ -6535,6 +6554,13 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         );
       }
     } finally {
+      _scanTimer?.cancel();
+      if (mounted && lastScanDuration == null) {
+        setState(() {
+          lastScanDuration = scanStartedAt.elapsed;
+          _scanElapsed = lastScanDuration!;
+        });
+      }
       final audit = auditRunning
           ? finishExcelSyntheticPrivacyAudit(auditCompleted)
           : null;
@@ -7026,6 +7052,18 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
                       ExcelScanPrivacyPanel(
                         status: excelScanPrivacy,
                         onDeveloperAudit: () => _analyzeData(developerAudit: true),
+                      ),
+                    if (isLoading || lastScanDuration != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                        child: Text(
+                          isLoading
+                              ? 'Scanning… ${_scanDurationLabel(_scanElapsed).substring('Scan duration: '.length)}'
+                              : _scanDurationLabel(lastScanDuration!),
+                          semanticsLabel: isLoading
+                              ? 'Scanning. Elapsed time ${_scanElapsed.inMilliseconds} milliseconds.'
+                              : _scanDurationLabel(lastScanDuration!),
+                        ),
                       ),
 
                     // ── Body ──────────────────────────────────────────────
