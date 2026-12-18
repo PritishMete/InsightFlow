@@ -47,3 +47,20 @@ explicit cloud upload workflows are separate from this Excel scan.
 
 The source workbook is preserved. This change does not change authentication,
 authorization decisions, or the approval needed for a merge or deployment.
+
+## Scan timing
+
+During an Excel scan the task pane displays `Scanning… <seconds> s`. When the
+scan completes, the pane keeps `Scan duration: <seconds> s` visible in AI Chat.
+The same duration is written as `Scan Duration` in the generated
+`Quality_Report`. The value is measured locally in the task pane and is never
+included in an outbound request.
+
+## Windows Excel audit
+
+The same developer-only synthetic audit can be run in Windows Excel with the
+exact fixture worksheet and markers above. Each captured request contains only
+the endpoint, HTTP method, request type, timestamp, host platform and Boolean
+detection flags. Credential and token headers are detected by header name only,
+with their values excluded from inspection and storage. Normal users never
+install the observer.

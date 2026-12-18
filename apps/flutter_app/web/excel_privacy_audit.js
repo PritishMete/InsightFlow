@@ -35,6 +35,8 @@
 
   function install(target) {
     const events = [];
+    const hostPlatform = /win/i.test(String(target.navigator?.userAgentData?.platform || target.navigator?.platform || ""))
+      ? "Windows" : /mac/i.test(String(target.navigator?.platform || "")) ? "macOS" : "other";
     const allowedOrigins = new Set([
       target.location.origin,
       "https://insightflow-api.jaiphotoshoot.workers.dev",
@@ -51,6 +53,7 @@
         queryTextDetected: has(fixture.query) || has("AuditQueryQ7K2"),
         workbookNameDetected: has(fixture.workbook),
         worksheetNameDetected: has(fixture.worksheet),
+        credentialsOrTokensDetected: false,
       };
     }
 
@@ -76,11 +79,16 @@
       // Never inspect browser-supplied headers, auth bodies or responses.
       const inspectable = !authBody && (body == null || typeof body === "string");
       if (inspectable && typeof body === "string") combine(detection, detect(body));
-      const leak = Object.values(detection).some(Boolean);
+      // Credential-bearing transport headers are detected by name only. They
+      // are never read or persisted and do not make the workbook payload a
+      // privacy failure by themselves.
+      const leak = Object.entries(detection)
+        .filter(([field]) => field !== "credentialsOrTokensDetected")
+        .some(([, value]) => value);
       const requestOccurred = !leak && endpoint !== "[unclassified endpoint]" &&
         (inspectable || authBody);
       events.push(Object.freeze({
-        endpoint, requestType, transport, requestOccurred, ...detection,
+        endpoint, requestType, timestamp: new Date().toISOString(), hostPlatform, transport, requestOccurred, ...detection,
         payloadInspected: inspectable,
         result: leak || !requestOccurred ? "fail" : inspectable ? "pass" : "unverified",
       }));
@@ -91,7 +99,9 @@
       if (!headers) return;
       const supplied = new Headers(headers);
       for (const name of supplied.keys()) {
-        if (!diagnosticHeaders.has(name)) {
+        if (diagnosticHeaders.has(name)) {
+          request.detection.credentialsOrTokensDetected = true;
+        } else {
           combine(request.detection, detect(name + " " + supplied.get(name)));
         }
       }
@@ -129,7 +139,9 @@
       };
       xhr.setRequestHeader = function (name, value) {
         const request = requests.get(this);
-        if (request && !diagnosticHeaders.has(String(name).toLowerCase())) {
+        if (request && diagnosticHeaders.has(String(name).toLowerCase())) {
+          request.detection.credentialsOrTokensDetected = true;
+        } else if (request) {
           combine(request.detection, detect(String(name) + " " + String(value)));
         }
         return setHeader.apply(this, arguments);
