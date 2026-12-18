@@ -5,7 +5,18 @@ from starlette.middleware.cors import CORSMiddleware
 CREATE = "/v1/excel-auth/handoff/create"
 CLAIM = "/v1/excel-auth/handoff/claim"
 REPORT_POSTS = {CREATE, CLAIM, "/v1/diagnostics/sessions", "/v1/diagnostics/events"}
-READS = {"/v1/authz/me", "/v1/authz/invitations/pending", "/v1/authz/management/overview"}
+# Exact startup reads from ManagementShell. No nested profiles or mutations.
+READS = {
+    "/v1/authz/me",
+    "/v1/authz/invitations/pending",
+    "/v1/authz/management",
+    "/v1/authz/management/overview",
+    "/v1/authz/management/locations",
+    "/v1/authz/management/sections",
+    "/v1/authz/management/people",
+    "/v1/authz/management/assignments",
+    "/v1/authz/management/data-access/catalog",
+}
 
 
 def is_report_post(scope):

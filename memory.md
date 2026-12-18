@@ -239,3 +239,8 @@ The separate synthetic test observer records metadata only. The repository
 request inventory and host verification procedure are in
 `docs/excel-privacy-audit.md`. Local automated tests cannot attest deployed
 Office traffic. A synthetic Mac Excel audit is pending an approved deployment.
+
+Power BI management startup requires the six authenticated GET requests
+following overview in ManagementShell. Keep the exact route list in
+core/powerbi_cors.py synchronized with the shell. Existing server role checks
+still apply. No management writes or profile detail routes are enabled.
