@@ -25,6 +25,8 @@ class OverviewMetrics extends StatelessWidget {
     final List<dynamic> columns = summary['column_names'] ?? [];
     final duplicatesMap = (d['duplicates'] ?? {}) as Map;
     final duplicates = (duplicatesMap['count'] ?? 0) as int;
+    final repeatedValues =
+        (duplicatesMap['repeated_value_occurrences'] ?? 0) as int;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -47,12 +49,25 @@ class OverviewMetrics extends StatelessWidget {
               ),
               GlassListTile(
                 leading: const Icon(CupertinoIcons.square_stack_3d_down_right),
-                title: const Text('Duplicate rows'),
+                title: const Text('Duplicate worksheet rows'),
                 trailing: Text(
                   '$duplicates',
                   style: _valueStyle(
                     context,
                     color: duplicates > 0 ? CupertinoColors.systemRed : CupertinoColors.systemGreen,
+                  ),
+                ),
+              ),
+              GlassListTile(
+                leading: const Icon(CupertinoIcons.arrow_2_squarepath),
+                title: const Text('Repeated values across columns'),
+                trailing: Text(
+                  '$repeatedValues',
+                  style: _valueStyle(
+                    context,
+                    color: repeatedValues > 0
+                        ? CupertinoColors.systemOrange
+                        : CupertinoColors.systemGreen,
                   ),
                 ),
               ),
