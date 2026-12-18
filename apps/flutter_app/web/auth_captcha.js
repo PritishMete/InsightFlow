@@ -166,7 +166,13 @@
         report("challenge_slow");
       }, 30000);
 
-      loadProvider().then(api => {
+      // WebView2 sometimes starts a challenge during a failed preload.
+      // Retry only a script load failure, never replay a challenge or login.
+      const ready = loadProvider().catch(error => {
+        if (!window.__insightFlowReport || settled) throw error;
+        return loadProvider();
+      });
+      ready.then(api => {
         if (settled) return;
         provider = api;
         host.textContent = "";

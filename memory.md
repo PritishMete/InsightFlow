@@ -196,3 +196,18 @@ remain subject to existing origin restrictions. No report data is imported.
 Deploy the backend and web build together. Test both methods in Desktop.
 
 Power BI Desktop release testing reproduced a cross-origin WindowProxy error in Dart equality. Keep frame checks in the HTML entry points and read only primitive flags in Flutter.
+
+## Direct Power BI sign-in
+The InsightFlow Sign In report restores the shared email/password form in the
+sandbox, with per-document sessions and a retry for a failed hCaptcha script
+load. The visual must explicitly allow hCaptcha, Supabase and the Lambda host.
+If verification fails, browser sign-in is available without transferring a
+password. Google starts in a top-level browser and returns via the existing
+three-minute, encrypted single-use handoff. Match the reference in the report
+and approve in the browser. Never approve a link sent by someone else.
+Only the completion capability crosses the host in a URL fragment. The report
+keeps the independent claim secret in memory. Browser startup removes the
+fragment before loading Office.js and scopes Google return state to that tab.
+The API permits JSON handoff creation from credential-free sandbox requests.
+Use the updated visual for browser launch. The older Connect package cannot
+handle the launch message. No workspace authorization policy changes.

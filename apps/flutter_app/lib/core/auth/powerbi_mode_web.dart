@@ -9,6 +9,18 @@ external JSBoolean? get _report;
 @JS('window.__insightFlowTopLevel')
 external JSBoolean? get _topLevel;
 
+@JS('window.__powerBiPending')
+external JSString? get _pending;
+@JS('window.__powerBiStartGoogle')
+external JSBoolean? get _startGoogle;
+
+final String? powerBiPending = powerBiConnect ? _pending?.toDart : null;
+final powerBiStartGoogle = powerBiConnect && _startGoogle?.toDart == true;
+void openPowerBiBrowser(String request) {
+  if (!powerBiReport) throw StateError('Report required');
+  web.window.parent!.postMessage('insightflow:login:$request'.toJS, '*'.toJS);
+}
+
 const _site = 'https://insightflow-3e8.pages.dev';
 final powerBiReport =
     !insightFlowStagingBuild &&
@@ -23,4 +35,4 @@ final powerBiConnect =
     web.window.origin == _site &&
     _topLevel?.toDart == true &&
     Uri.base.path == '/' &&
-    Uri.base.queryParameters['powerbi'] == 'connect';
+    (Uri.base.queryParameters['powerbi'] == 'connect' || _pending != null);

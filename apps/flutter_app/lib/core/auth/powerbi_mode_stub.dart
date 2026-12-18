@@ -1,2 +1,5 @@
 const powerBiReport = false;
 const powerBiConnect = false;
+const String? powerBiPending = null;
+const powerBiStartGoogle = false;
+void openPowerBiBrowser(String request) => throw UnsupportedError('Web only');

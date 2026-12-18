@@ -2,6 +2,7 @@
 from starlette.datastructures import Headers
 from starlette.middleware.cors import CORSMiddleware
 
+CREATE = "/v1/excel-auth/handoff/create"
 CLAIM = "/v1/excel-auth/handoff/claim"
 READS = {"/v1/authz/me", "/v1/authz/invitations/pending", "/v1/authz/management/overview"}
 
@@ -25,7 +26,7 @@ class PowerBICors:
                 requested = {h.strip().lower() for h in
                              headers.get("access-control-request-headers", "").split(",")}
                 # Claim is authenticated by the existing single-use capability in the body.
-                if path == CLAIM and method == "POST":
+                if path in (CREATE, CLAIM) and method == "POST":
                     allowed = ("content-type" in requested if preflight else
                                headers.get("content-type", "").split(";")[0].strip() == "application/json")
                 elif path in READS and method == "GET":
