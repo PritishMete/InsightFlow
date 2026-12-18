@@ -3,3 +3,5 @@ const powerBiConnect = false;
 const String? powerBiPending = null;
 const powerBiStartGoogle = false;
 void openPowerBiBrowser(String request) => throw UnsupportedError('Web only');
+
+Future<String> askPowerBi(String query) => throw StateError('Report required');
