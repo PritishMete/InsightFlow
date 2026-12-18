@@ -6120,13 +6120,17 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       for (final h in headers) h: <String>{},
     };
     final Map<String, int> duplicateValues = {for (final h in headers) h: 0};
+    final Set<String> seenRows = <String>{};
+    int duplicateRowCount = 0;
     for (int r = 1; r < rows.length; r++) {
       // row 0 is the header row
       final row = rows[r];
+      final normalizedRow = <String>[];
       for (int c = 0; c < headers.length; c++) {
         final String cleaned = _cleanCellForStats(
           c < row.length ? row[c] : null,
         );
+        normalizedRow.add(cleaned);
         final h = headers[c];
         if (cleaned.isEmpty) {
           missing[h] = missing[h]! + 1;
@@ -6141,11 +6145,20 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           }
         }
       }
+      // Count exact duplicate worksheet rows separately from repeated values
+      // within individual columns.
+      final rowKey = json.encode(normalizedRow);
+      if (seenRows.contains(rowKey)) {
+        duplicateRowCount++;
+      } else {
+        seenRows.add(rowKey);
+      }
     }
     return {
       "missing_values": missing,
       "unique_values": {for (final h in headers) h: uniqueSets[h]!.length},
       "duplicate_values": duplicateValues,
+      "duplicate_row_count": duplicateRowCount,
     };
   }
 
@@ -6421,13 +6434,14 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
             ? rows.skip(((rows.length - 1) / 2).floor()).take(5).toList()
             : rows.skip(1).take(5).toList();
         final sampleRows = _rowsToMapRows(sampleSource, cleanHeaders);
-        final duplicateCount = (clientStats['duplicate_values'] as Map).values
+        final repeatedValueCount = (clientStats['duplicate_values'] as Map).values
             .fold<int>(
               0,
               (sum, value) =>
                   sum +
                   (value is int ? value : int.tryParse(value.toString()) ?? 0),
             );
+        final duplicateRowCount = clientStats['duplicate_row_count'] as int? ?? 0;
         setState(() {
           analysisData = {
             "summary": {
@@ -6448,7 +6462,10 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
             "describe": <Map<String, dynamic>>[],
             "info":
                 "Local secure scan completed without sending row values or column names to a remote API.",
-            "duplicates": {"count": duplicateCount},
+            "duplicates": {
+              "count": duplicateRowCount,
+              "repeated_value_occurrences": repeatedValueCount,
+            },
           };
           aiReport = null;
           reportText = null;
@@ -6547,7 +6564,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
               a + (v is num ? v.toInt() : int.tryParse(v.toString()) ?? 0),
         );
         final localText =
-            'Local secure report: $rowCount rows across $colCount columns. Total missing values: $totalMissing. Duplicate rows: ${duplicates['count'] ?? 0}. All dataset processing remained on this device.';
+            'Local secure report: $rowCount rows across $colCount columns. Total missing values: $totalMissing. Duplicate worksheet rows: ${duplicates['count'] ?? 0}. Repeated values across columns: ${duplicates['repeated_value_occurrences'] ?? 0}. All dataset processing remained on this device.';
         setState(() {
           reportText = localText;
           aiReport = AiReport(
@@ -6559,6 +6576,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
               'missing_values_by_column': missing,
               'unique_values_by_column': unique,
               'duplicate_rows': duplicates['count'] ?? 0,
+              'repeated_value_occurrences': duplicates['repeated_value_occurrences'] ?? 0,
             },
             statistics: {'rows': rowCount, 'columns': colCount},
             executiveSummary: {'summary': localText},
@@ -6774,7 +6792,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
               a + (v is num ? v.toInt() : int.tryParse(v.toString()) ?? 0),
         );
         final localText =
-            'Local secure report: $rowCount rows, $colCount columns, $totalMissing missing values, and ${duplicates['count'] ?? 0} duplicate rows.';
+            'Local secure report: $rowCount rows, $colCount columns, $totalMissing missing values, ${duplicates['count'] ?? 0} duplicate worksheet rows, and ${duplicates['repeated_value_occurrences'] ?? 0} repeated values across columns.';
         setState(() {
           reportText = localText;
           aiReport = AiReport(
@@ -6786,6 +6804,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
               'missing_values_by_column': missing,
               'unique_values_by_column': unique,
               'duplicate_rows': duplicates['count'] ?? 0,
+              'repeated_value_occurrences': duplicates['repeated_value_occurrences'] ?? 0,
             },
             statistics: {'rows': rowCount, 'columns': colCount},
           );
