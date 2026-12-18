@@ -54,12 +54,17 @@ function mock(){
 
 (async()=>{
   const {context,calls,pivotRange}=mock();
+  context.URL = URL;
+  vm.runInContext(
+    fs.readFileSync(path.join(__dirname, '..', 'web', 'excel_privacy_guard.js'), 'utf8'),
+    context,
+  );
   vm.runInContext(fs.readFileSync(path.join(__dirname,'..','web','excel_authorization_guard.js'),'utf8'),context);
   context.fetch = async () => ({status: 200});
   context.window.insightflowSetMutationAuthorization(
     'test-token',
-    'test-org',
-    'wc_test',
+    'org_' + '1'.repeat(32),
+    'wc_' + 'a'.repeat(32),
     'excel.mutate.working_copy',
     'https://authz.test',
   );

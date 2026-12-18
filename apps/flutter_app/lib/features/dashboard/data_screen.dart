@@ -33,6 +33,9 @@ import '../../core/services/file_upload_handler.dart';
 import '../../core/services/local_pipeline_service.dart';
 import '../../core/services/secure_excel_local_service.dart';
 import '../../core/security/privacy_mode.dart';
+import '../../core/security/excel_privacy_runtime.dart';
+import '../../core/security/outbound_privacy_guard.dart';
+import 'excel_scan_privacy.dart';
 import '../../models/transformation_result.dart';
 
 import '../pipelines/pipeline_screen.dart';
@@ -528,7 +531,6 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
 
   // ── Animations ────────────────────────────────────────────────────────────
   late AnimationController pulseController;
-  final String apiUrl = "$insightFlowBackendOrigin/analyze";
 
   // ── Pivot editor ──────────────────────────────────────────────────────────
   String? activePivotSheetName;
@@ -1933,6 +1935,10 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
   Future<void> processChatQuery() async {
     final query = chatController.text.trim();
     if (query.isEmpty) return;
+    if (requiresExcelScanPrivacy && !excelScanPrivacy.canScan) {
+      showError(ExcelScanPrivacy.blockedMessage);
+      return;
+    }
     setState(() {
       isSearchingChat = true;
       chatHistory.add({"sender": "user", "text": query});
@@ -3315,6 +3321,9 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
   //     nested under "operation" — dispatched via _dispatchParsedOperation.
   Future<void> _executeSmartQuery(String userText) async {
     try {
+      if (requiresExcelScanPrivacy && !excelScanPrivacy.canScan) {
+        throw StateError(ExcelScanPrivacy.blockedMessage);
+      }
       final lower = userText.toLowerCase();
       final isCategorizationQuery = RegExp(
         r'\b(?:categorize|categorise|classification|classify|categorization|categorisation)\b',
@@ -6224,8 +6233,22 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     return decoded;
   }
 
+  bool get requiresExcelScanPrivacy =>
+      isRunningInsideOffice && !isManagedDatasetSession;
+
+  ExcelScanPrivacy get excelScanPrivacy => ExcelScanPrivacy.verify(
+    secureLocalMode: secureLocalOnly,
+    runtimeReady:
+        OutboundPrivacyGuard.isExcelWorkspaceId(insightFlowWorkspaceId) &&
+        excelPrivacyRuntimeReady(_backendBaseUrl),
+  );
+
   Future<void> analyzeData() async {
-    if (isManagedDatasetSession && isLoading) return;
+    if (isLoading) return;
+    if (requiresExcelScanPrivacy && !excelScanPrivacy.canScan) {
+      showError(ExcelScanPrivacy.blockedMessage);
+      return;
+    }
     setState(() {
       isLoading = true;
       activeKeyMessage = null;
@@ -6423,53 +6446,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         }
         return;
       }
-      final String csvData = rows
-          .map((row) => row.map(escapeCsvValue).join(','))
-          .join('\n');
-      final request = http.MultipartRequest('POST', Uri.parse(apiUrl));
-      await attachSupabaseAuth(request, resourceId: activeSheetName);
-      request.files.add(
-        http.MultipartFile.fromString(
-          'file',
-          csvData,
-          filename: 'data_source.csv',
-        ),
-      );
-      final streamedResponse = await request.send();
-      final body = await streamedResponse.stream.bytesToString();
-      final Map<String, dynamic> decoded = decodeBackendResponse(
-        body,
-        statusCode: streamedResponse.statusCode,
-      );
-      if (decoded.containsKey('error'))
-        throw "Analysis engine error: ${decoded['error']}";
-      // Override the backend's missing_values/unique_values with stats
-      // computed directly from these exact rows — see
-      // _computeClientSideQualityStats for why. Everything else in
-      // `decoded` (preview, describe, duplicates, etc.) still comes from
-      // the backend as before.
-      final clientStats = _computeClientSideQualityStats(rows, cleanHeaders);
-      decoded['missing_values'] = clientStats['missing_values'];
-      decoded['unique_values'] = clientStats['unique_values'];
-      decoded['duplicate_values'] = clientStats['duplicate_values'];
-      setState(() {
-        analysisData = decoded;
-        // A new dataset scan invalidates any previous AI Report results.
-        aiReport = null;
-        reportText = null;
-        reportError = null;
-        _pendingReportCleanedData = null;
-        // 'column_names' now lives under the nested 'summary' object in the
-        // backend response (see main.py's analyze_dataframe) rather than at
-        // the top level.
-        chatFilteredHeaders = List<String>.from(
-          decoded['summary']?['column_names'] ?? [],
-        );
-      });
-      // Automatically create/update the Quality_Report worksheet immediately
-      // after every successful scan. This is awaited so the report cannot be
-      // silently skipped when the Office/Excel bridge is still busy.
-      await _syncQualityReport(decoded, afterScan: true);
+      throw StateError(ExcelScanPrivacy.blockedMessage);
     } catch (e) {
       if (!mounted) return;
       if (isManagedDatasetSession && analysisData == null) {
@@ -6945,6 +6922,8 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
                     // Keep navigation visible before the first scan so users
                     // can open AI Analytics directly from a fresh Data Screen.
                     NavigationTabs(state: this),
+                    if (requiresExcelScanPrivacy)
+                      ExcelScanPrivacyPanel(status: excelScanPrivacy),
 
                     // ── Body ──────────────────────────────────────────────
                     Expanded(child: _buildBody()),

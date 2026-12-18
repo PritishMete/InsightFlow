@@ -276,6 +276,9 @@ jobs:
       - name: Test Excel worksheet creation authorization guard
         run: node test/excel_authorization_guard_test.js
 
+      - name: Test Excel synthetic privacy audit
+        run: node test/excel_privacy_audit_test.js
+
       - name: Check Excel auth Dart formatting
         run: >-
           dart format
@@ -299,6 +302,7 @@ jobs:
           flutter test
           test/excel_auth_gate_recovery_test.dart
           test/excel_auth_diagnostics_test.dart
+          test/excel_scan_privacy_test.dart
 
       - name: Analyze Supabase Auth Flutter sources
         run: >-

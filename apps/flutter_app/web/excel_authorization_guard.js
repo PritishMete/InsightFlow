@@ -2,6 +2,7 @@
   "use strict";
 
   let mutationAuthorization = null;
+  const privacyGuard = window.insightflowExcelPrivacy;
 
   window.insightflowSetMutationAuthorization = function (
     idToken,
@@ -63,12 +64,13 @@
         headers["X-InsightFlow-Resource-ID"] = authz.resourceId;
         body.resource_id = authz.resourceId;
       }
+      const authorizedBody = privacyGuard.authorizeWorksheetPayload(body);
       const response = await fetch(
-        authz.backendBaseUrl.replace(/\/$/, "") + "/v1/authz/check",
+        privacyGuard.authorizationEndpoint(authz.backendBaseUrl),
         {
           method: "POST",
           headers: headers,
-          body: JSON.stringify(body),
+          body: authorizedBody,
           credentials: "omit",
           cache: "no-store",
           redirect: "error",
@@ -80,4 +82,7 @@
       return false;
     }
   };
+  Object.defineProperty(window.insightflowRequireMutationAuthorization, "privacyGuard", {
+    value: privacyGuard,
+  });
 })();

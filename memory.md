@@ -222,3 +222,12 @@ diagnostics by the pbi-captcha reference shown in the report or the
 powerbi_captcha category. Only allowlisted failure labels are accepted from
 opaque origins. No email, login credentials, raw provider messages or
 challenge answers are added. Delivery is best effort and independent of login.
+
+### Excel scan privacy observability
+
+The Excel task pane shows the secure-local scan policy and blocks scans if the
+workspace, local engines, or guarded worksheet authorization are unavailable.
+The separate synthetic test observer records metadata only. The repository
+request inventory and host verification procedure are in
+`docs/excel-privacy-audit.md`. Local automated tests cannot attest deployed
+Office traffic. A synthetic Mac Excel audit is pending an approved deployment.
