@@ -59,7 +59,9 @@ class CompleteRequest(BaseModel):
     transaction_id: UUID
     completion_capability: Capability
     access_token: Annotated[str, Field(min_length=20, max_length=8192)]
-    refresh_token: Annotated[str, Field(min_length=20, max_length=8192)]
+    # Supabase also issues 12-character opaque refresh tokens. The provider
+    # rotation and matching verified user IDs below determine validity.
+    refresh_token: Annotated[str, Field(min_length=12, max_length=8192)]
     correlation_id: str | None = Field(
         default=None, min_length=1, max_length=80, pattern=r"^[A-Za-z0-9_-]+$"
     )
