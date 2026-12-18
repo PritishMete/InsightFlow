@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:js_interop';
 import 'powerbi_mode.dart';
+import 'auth_captcha.dart' show PowerBiChallengeFailure;
 
 import 'captcha_timeout.dart';
 import '../config/backend_origin.dart';
@@ -102,6 +103,9 @@ Future<String> requestAuthCaptcha(String siteKey, String action) async {
   report('captcha_challenge_failed', 'failed', code);
   if (outcome is Map && outcome['lastProviderCode'] != null) {
     report('captcha_last_provider_error', 'failed', _safeCode(outcome['lastProviderCode']));
+  }
+  if (powerBiReport && action == 'password_sign_in' && code == 'hc_challenge_error') {
+    throw const PowerBiChallengeFailure();
   }
   final String message = switch (code) {
     '110100' || '110110' || '110200' || '400020' || '400070' =>

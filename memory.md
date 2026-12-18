@@ -222,3 +222,8 @@ diagnostics by the pbi-captcha reference shown in the report or the
 powerbi_captcha category. Only allowlisted failure labels are accepted from
 opaque origins. No email, login credentials, raw provider messages or
 challenge answers are added. Delivery is best effort and independent of login.
+
+On Power BI Desktop only, password sign-in switches to the existing browser
+handoff on hCaptcha challenge-error. The visual clears the password before
+opening the prompt. Cancellation, invalid credentials, other providers and
+ordinary website or Excel sign-ins do not trigger automatic fallback.
