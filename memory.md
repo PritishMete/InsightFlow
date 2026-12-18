@@ -246,3 +246,10 @@ core/powerbi_cors.py synchronized with the shell. Existing server role checks
 still apply. No management writes or profile detail routes are enabled.
 
 Power BI report chat uses a per-question MessageChannel to query bound fields locally. Only the answer returns to the embedded page. Managed sessions and explicit file sources retain their existing paths. Older visuals time out with upgrade guidance.
+
+### Excel compact privacy and synthetic host diagnostic
+
+The verified Excel pane uses a compact secure-local indicator and a details
+dialog. The scan gate is unchanged. A developer gesture runs the standard
+scan and a local query only on a fixed synthetic sheet, with a temporary
+metadata-only outbound observer. Normal sessions never install the observer.

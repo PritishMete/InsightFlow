@@ -2,11 +2,38 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const { fixture, install } = require("./excel_privacy_audit");
+const { fixture, install } = require("../web/excel_privacy_audit");
 const origin = "https://waicgx6cdisw2ahaxka4yb2kfu0tlxau.lambda-url.ap-southeast-2.on.aws";
 const endpoint = origin + "/v1/authz/check";
 
+async function checkBrowserLifecycle() {
+  const original = async () => ({ status: 200 });
+  const ctx = vm.createContext({
+    __isOfficeHost: false, location: { origin, href: origin + "/" },
+    fetch: original, URL, URLSearchParams, Headers,
+  });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../web/excel_privacy_audit.js"), "utf8"), ctx);
+  assert.equal(ctx.fetch, original, "loading does not start diagnostics");
+  assert.equal(ctx.insightflowStartSyntheticPrivacyAudit(), false, "inert outside Excel");
+  ctx.__isOfficeHost = true;
+  assert.equal(ctx.insightflowStartSyntheticPrivacyAudit(), true);
+  assert.equal(ctx.insightflowStartSyntheticPrivacyAudit(), false, "no overlapping audit");
+  assert.equal(JSON.parse(ctx.insightflowFinishSyntheticPrivacyAudit(true)).result, "unverified");
+  assert.equal(ctx.fetch, original, "restores the original transport");
+
+  assert.equal(ctx.insightflowStartSyntheticPrivacyAudit(), true);
+  await ctx.fetch(endpoint, { method: "POST", body: '{"action":"worksheet.create"}' });
+  const summary = JSON.parse(ctx.insightflowFinishSyntheticPrivacyAudit(true));
+  assert.equal(summary.result, "pass");
+  assert.deepEqual(summary.requests.map((r) => [r.endpoint, r.requestType]), [[endpoint, "POST"]]);
+  assert.equal(summary.requests[0].rawValuesDetected, false);
+  assert.equal(summary.requests[0].columnNamesDetected, false);
+  assert.equal(summary.requests[0].queryTextDetected, false);
+  assert.equal(ctx.fetch, original);
+}
+
 async function main() {
+  await checkBrowserLifecycle();
   let count = 0;
   let stats;
   const window = {
@@ -58,7 +85,7 @@ async function main() {
   assert.equal(audit.report().requestOccurred, false);
 
   const result = JSON.parse(await window.executeSecureExcelQuery(JSON.stringify({
-    rows, query: "Count records by Status",
+    rows: [[fixture.header], [fixture.cell], [fixture.value]], query: fixture.query,
   })));
   assert.equal(result.success, true);
   assert.equal(result.source_mutated, false);

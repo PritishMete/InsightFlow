@@ -6271,8 +6271,21 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         excelPrivacyRuntimeReady(_backendBaseUrl),
   );
 
-  Future<void> analyzeData() async {
+  Future<void> analyzeData() => _analyzeData();
+
+  Future<void> _analyzeData({bool developerAudit = false}) async {
     if (isLoading) return;
+    if (developerAudit &&
+        (!requiresExcelScanPrivacy ||
+            isSearchingChat ||
+            dataSourceMode == DataSourceMode.uploadedFile ||
+            await getActiveWorksheetName() != ExcelSyntheticAuditFixture.sheet)) {
+      if (mounted) showError('Use only the synthetic audit worksheet.');
+      return;
+    }
+    if (!mounted || isLoading) return;
+    var auditRunning = false;
+    var auditCompleted = false;
     if (requiresExcelScanPrivacy && !excelScanPrivacy.canScan) {
       showError(ExcelScanPrivacy.blockedMessage);
       return;
@@ -6289,6 +6302,22 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       _managedLoadError = null;
     });
     try {
+      if (developerAudit) {
+        final fixture = await fetchSheetData(ExcelSyntheticAuditFixture.sheet);
+        if (fixture == null ||
+            !ExcelSyntheticAuditFixture.matches(
+              ExcelSyntheticAuditFixture.sheet,
+              decodeSourceMatrix(fixture),
+            )) {
+          throw StateError('The synthetic audit fixture did not match.');
+        }
+        if (!mounted) return;
+        auditRunning = await startExcelSyntheticPrivacyAudit();
+        if (!auditRunning) {
+          throw StateError('Synthetic privacy audit unavailable.');
+        }
+        if (!mounted) return;
+      }
       if (isManagedDatasetSession) {
         final decoded = await _loadManagedDatasetProfile();
         if (!mounted) return;
@@ -6368,6 +6397,13 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       if (jsonString == null || jsonString.isEmpty)
         throw "No data found. Select a range or load a file first.";
       final List<dynamic> rawRows = decodeSourceMatrix(jsonString);
+      if (!mounted) return;
+      if (developerAudit) {
+        if (!ExcelSyntheticAuditFixture.matches(selectedSourceSheet, rawRows) ||
+            await getActiveWorksheetName() != ExcelSyntheticAuditFixture.sheet) {
+          throw StateError('The synthetic audit fixture did not match.');
+        }
+      }
       if (rawRows.isEmpty || rawRows.first is! List)
         throw "Unrecognised data shape — expected a 2D array from Excel or file.";
       final List<List<dynamic>> rows = rawRows
@@ -6476,6 +6512,14 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         if (kIsWeb && dataSourceMode != DataSourceMode.uploadedFile) {
           await _syncQualityReport(analysisData!, afterScan: true, scanned:rawRows);
         }
+        if (auditRunning && mounted && qualityReportExportError == null &&
+            qualityReportSheetName != null) {
+          final result = await SecureExcelLocalService.execute(
+            sourceRows: rows,
+            query: ExcelSyntheticAuditFixture.query,
+          );
+          auditCompleted = result['success'] == true;
+        }
         return;
       }
       throw StateError(ExcelScanPrivacy.blockedMessage);
@@ -6486,10 +6530,32 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
             ? 'The dataset took too long to load. Check your connection and retry.'
             : 'Could not load this dataset. Retry or return to your datasets.';
       } else {
-        showError(e.toString());
+        showError(
+          developerAudit ? 'Synthetic privacy audit could not finish.' : e.toString(),
+        );
       }
     } finally {
-      if (mounted) setState(() => isLoading = false);
+      final audit = auditRunning
+          ? finishExcelSyntheticPrivacyAudit(auditCompleted)
+          : null;
+      if (mounted) {
+        setState(() => isLoading = false);
+        if (audit != null) {
+          await showDialog<void>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Synthetic privacy audit'),
+              content: SingleChildScrollView(child: SelectableText(audit)),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Close'),
+                ),
+              ],
+            ),
+          );
+        }
+      }
     }
   }
 
@@ -6957,7 +7023,10 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
                     // can open AI Analytics directly from a fresh Data Screen.
                     NavigationTabs(state: this),
                     if (requiresExcelScanPrivacy)
-                      ExcelScanPrivacyPanel(status: excelScanPrivacy),
+                      ExcelScanPrivacyPanel(
+                        status: excelScanPrivacy,
+                        onDeveloperAudit: () => _analyzeData(developerAudit: true),
+                      ),
 
                     // ── Body ──────────────────────────────────────────────
                     Expanded(child: _buildBody()),
