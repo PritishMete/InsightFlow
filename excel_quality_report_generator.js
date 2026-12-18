@@ -682,6 +682,9 @@ function _writeOverview(sheet, row, opts, dq, statistics, consumedKeys) {
     const pairs = [];
     pairs.push(["Dataset Name", opts.datasetName || "Unknown"]);
     pairs.push(["Generated", opts.generatedAt || new Date().toLocaleString()]);
+    if (opts.scanDurationMs !== undefined && opts.scanDurationMs !== null) {
+        pairs.push(["Scan Duration", (Number(opts.scanDurationMs) / 1000).toFixed(2) + " s"]);
+    }
     if (rowsCount !== undefined && rowsCount !== null) pairs.push(["Rows", _fmtNum(rowsCount, 0)]);
     if (colsCount !== undefined && colsCount !== null) pairs.push(["Columns", _fmtNum(colsCount, 0)]);
     // Quality Score/Grade only when a real value exists (from AI report)
