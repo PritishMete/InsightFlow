@@ -57,7 +57,8 @@ class PowerBiPairing {
     required bool google,
     required void Function(String request, String match) launch,
     required bool Function() active,
-    Duration interval = const Duration(seconds: 3),
+    // Share the existing 12/minute budget with creation and approval.
+    Duration interval = const Duration(seconds: 8),
   }) async {
     final timer = Stopwatch()..start();
     final claim = _claim(_random(16));

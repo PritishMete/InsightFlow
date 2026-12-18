@@ -10,6 +10,7 @@ from typing import Any
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from security_controls import configured_origins
+from core.powerbi_cors import is_report_handoff
 
 
 ASGIApp = Callable[[dict[str, Any], Callable[[], Awaitable[dict[str, Any]]], Callable[[dict[str, Any]], Awaitable[None]]], Awaitable[None]]
@@ -150,7 +151,8 @@ class OriginProtectionMiddleware:
                 and bool(unsubscribe_origin)
                 and origin in {unsubscribe_origin, "null"}
             )
-            if origin and origin.rstrip("/") not in configured_origins() and not unsubscribe_form:
+            if (origin and origin.rstrip("/") not in configured_origins()
+                    and not unsubscribe_form and not is_report_handoff(scope)):
                 await JSONResponse({"detail": "Cross-origin request rejected."}, status_code=403)(scope, receive, send)
                 return
             if headers.get(b"cookie") and not origin:
