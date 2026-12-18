@@ -223,6 +223,14 @@ powerbi_captcha category. Only allowlisted failure labels are accepted from
 opaque origins. No email, login credentials, raw provider messages or
 challenge answers are added. Delivery is best effort and independent of login.
 
+On Power BI Desktop only, password sign-in switches to the existing browser
+handoff on hCaptcha challenge-error. The visual clears the password before
+opening the prompt. Cancellation, invalid credentials, other providers and
+ordinary website or Excel sign-ins do not trigger automatic fallback.
+The verified handoff must accept Supabase's 12-character refresh token format.
+The server still verifies the original and rotated user identities and only
+releases a rotated session to the single-use claim holder.
+
 ### Excel scan privacy observability
 
 The Excel task pane shows the secure-local scan policy and blocks scans if the

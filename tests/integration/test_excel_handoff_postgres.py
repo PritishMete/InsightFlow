@@ -346,7 +346,7 @@ def test_fastapi_http_flow_uses_postgres(engine, monkeypatch):
             "transaction_id": transaction,
             "completion_capability": completion_secret,
             "access_token": "a" * 20,
-            "refresh_token": "b" * 20,
+            "refresh_token": "b" * 12,
         })
         assert unavailable.status_code == 503
         assert refresh_calls == []
@@ -356,17 +356,17 @@ def test_fastapi_http_flow_uses_postgres(engine, monkeypatch):
             "transaction_id": transaction,
             "completion_capability": completion_secret,
             "access_token": "a" * 20,
-            "refresh_token": "b" * 20,
+            "refresh_token": "b" * 12,
         })
         assert response.status_code == 204
         duplicate = client.post("/v1/excel-auth/handoff/complete", json={
             "transaction_id": transaction,
             "completion_capability": completion_secret,
             "access_token": "a" * 20,
-            "refresh_token": "b" * 20,
+            "refresh_token": "b" * 12,
         })
         assert duplicate.status_code == 204
-        assert refresh_calls == ["b" * 20]
+        assert refresh_calls == ["b" * 12]
         response = client.post("/v1/excel-auth/handoff/claim", json={
             "transaction_id": transaction,
             "claim_capability": claim_secret,
@@ -380,7 +380,7 @@ def test_fastapi_http_flow_uses_postgres(engine, monkeypatch):
             "refresh_token": "d" * 20,
         })
         assert duplicate_after_claim.status_code == 204
-        assert refresh_calls == ["b" * 20]
+        assert refresh_calls == ["b" * 12]
         assert client.post("/v1/excel-auth/handoff/claim", json={
             "transaction_id": transaction,
             "claim_capability": claim_secret,

@@ -22,6 +22,10 @@ bool _validProof(String token, {required bool google}) {
   return token.trim().isNotEmpty && token.length <= (google ? 2048 : _hCaptchaLimit);
 }
 
+class PowerBiChallengeFailure implements Exception {
+  const PowerBiChallengeFailure();
+}
+
 /// Resolve a fresh token for one explicit auth operation. An enabled
 /// deployment never continues with an empty, cancelled or failed challenge.
 Future<String?> resolveAuthCaptchaToken({
@@ -37,6 +41,8 @@ Future<String?> resolveAuthCaptchaToken({
   String token;
   try {
     token = (await challenge(siteKey, action)).trim();
+  } on PowerBiChallengeFailure {
+    rethrow;
   } on CaptchaTimeout {
     rethrow;
   } on StateError catch (error) {

@@ -8,6 +8,12 @@ import '../lib/core/auth/auth_captcha.dart';
 import '../lib/core/auth/captcha_timeout.dart';
 
 void main() {
+  test('Power BI challenge failure propagates without authorizing', () async {
+    await expectLater(resolveAuthCaptchaToken(
+      enabled: true, siteKey: 'test', action: 'password_sign_in',
+      challenge: (_, _) async => throw const PowerBiChallengeFailure(),
+    ), throwsA(isA<PowerBiChallengeFailure>()));
+  });
   test('timeout preserves the provider code and ignores nonnumeric details', () async {
     for (final code in ['300010', 'untrusted payload']) {
       final timeout = CaptchaTimeout(code);

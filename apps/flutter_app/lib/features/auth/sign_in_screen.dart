@@ -177,6 +177,10 @@ class _SignInScreenState extends State<SignInScreen> {
       }
     } catch (error) {
       if (!mounted) return;
+      if (powerBiReport && error is PowerBiChallengeFailure) {
+        setState(() => _loading = false);
+        return _openBrowser(google: false);
+      }
       _retrySignIn = error is CaptchaTimeout ? _signIn : null;
       final unverified =
           InsightFlowSupabaseAuthService.isEmailVerificationError(error);
@@ -238,7 +242,10 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   Future<void> _signInWithGoogle() async {
-    if (powerBiReport) return _openBrowser(google: true);
+    if (powerBiReport) {
+      InsightFlowDiagnosticTelemetry.reportFailure = null;
+      return _openBrowser(google: true);
+    }
     if (_loading || _showCreateAccount || _transitioning) return;
     FocusManager.instance.primaryFocus?.unfocus();
     _retrySignIn = null;
@@ -740,6 +747,8 @@ class _SignInScreenState extends State<SignInScreen> {
       return Scaffold(body: Center(child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (InsightFlowDiagnosticTelemetry.reportFailure?.endsWith('hc_challenge_error') == true)
+            const Text('Power BI could not load the image challenge. Your password was cleared. Sign in on the InsightFlow page to continue.'),
           const Text('Continue in your browser', style: TextStyle(fontSize: 21)),
           const SizedBox(height: 16),
           if (_match != null) ...[
