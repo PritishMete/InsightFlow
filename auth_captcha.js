@@ -198,7 +198,12 @@
               finish(token, false);
             }
           },
-          "error-callback": () => finish("", "provider_unavailable"),
+          "error-callback": code => {
+            const known = ["network-error", "challenge-error", "challenge-closed",
+              "challenge-expired", "internal-error", "invalid-data", "rate-limited"];
+            const safe = known.includes(code) ? "hc_" + code.replaceAll("-", "_") : "provider_unavailable";
+            finish("", window.__insightFlowReport ? safe : "provider_unavailable");
+          },
           "expired-callback": () => finish("", "challenge_expired"),
           "chalexpired-callback": () => finish("", "interactive_timeout"),
           "close-callback": () => finish("", false),
