@@ -1,6 +1,19 @@
 import 'dart:convert';
 
 class OutboundPrivacyGuard {
+  // Excel authorization may reference opaque identities only. Worksheet
+  // names never substitute for a failed workbook digest.
+  static final _excelWorkspace = RegExp(
+    r'^(?:org_[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$',
+    caseSensitive: false,
+  );
+  static final _excelDataset = RegExp(r'^ds_[0-9a-f]{64}$');
+  static final _excelWorkingCopy = RegExp(r'^wc_(?:[0-9a-f]{32}|dg_[0-9a-f]{29})$');
+
+  static bool isExcelWorkspaceId(String value) => _excelWorkspace.hasMatch(value);
+  static bool isExcelDatasetId(String value) => _excelDataset.hasMatch(value);
+  static bool isExcelWorkingCopyId(String value) => _excelWorkingCopy.hasMatch(value);
+
   static const Set<String> forbiddenKeys = {
     'rows',
     'row_data',

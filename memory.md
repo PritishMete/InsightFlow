@@ -230,3 +230,12 @@ ordinary website or Excel sign-ins do not trigger automatic fallback.
 The verified handoff must accept Supabase's 12-character refresh token format.
 The server still verifies the original and rotated user identities and only
 releases a rotated session to the single-use claim holder.
+
+### Excel scan privacy observability
+
+The Excel task pane shows the secure-local scan policy and blocks scans if the
+workspace, local engines, or guarded worksheet authorization are unavailable.
+The separate synthetic test observer records metadata only. The repository
+request inventory and host verification procedure are in
+`docs/excel-privacy-audit.md`. Local automated tests cannot attest deployed
+Office traffic. A synthetic Mac Excel audit is pending an approved deployment.

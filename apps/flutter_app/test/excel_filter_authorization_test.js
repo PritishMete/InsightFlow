@@ -36,16 +36,17 @@ async function main() {
   };
   const window = {};
   const context = vm.createContext({
-    window, console,
+    window, console, URL,
     fetch: async (url, options) => { requests.push({url, options}); return response(); },
     Excel: {run: async fn => { runs++; return fn({workbook, sync: async () => {}}); }}
   });
-  for (const file of ["excel_authorization_guard.js", "excel_helper.js"]) {
+  for (const file of ["excel_privacy_guard.js", "excel_authorization_guard.js", "excel_helper.js"]) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, "../web", file), "utf8"), context);
   }
   window._onOfficeReady();
+  const workspaceId = "org_" + "1".repeat(32);
   const prepare = () => window.insightflowSetMutationAuthorization(
-    "token", "workspace", "", "worksheet.create", "https://backend.example");
+    "token", workspaceId, "", "worksheet.create", "https://backend.example");
   const filter = (value = "AuditCell", operator = "equals") =>
     window.jsExecuteLocalFilterQuery(JSON.stringify({
       sourceSheet: "AuditBook", requestedSheetName: "Result",
@@ -86,7 +87,7 @@ async function main() {
   assert.equal(requests.length, 9);
   for (const {url, options} of requests) {
     assert.equal(url, "https://backend.example/v1/authz/check");
-    assert.deepEqual(JSON.parse(options.body), {workspace_id: "workspace", action: "worksheet.create"});
+    assert.deepEqual(JSON.parse(options.body), {workspace_id: workspaceId, action: "worksheet.create"});
     assert.doesNotMatch(JSON.stringify(options), /Audit|Result|Note|Other/);
   }
   console.log("excel_filter_authorization_test: PASS");

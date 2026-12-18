@@ -33,7 +33,16 @@ class ScanButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final enabled = _hasSource && !state.isLoading;
+    final ready = _hasSource && !state.isLoading;
+    final scan = state.requiresExcelScanPrivacy
+        ? state.excelScanPrivacy.scanAction(
+            ready: ready,
+            scan: state.analyzeData,
+          )
+        : ready
+        ? state.analyzeData
+        : null;
+    final enabled = scan != null;
     final fillColor = enabled ? _accent : CupertinoColors.systemGrey3;
 
     return DecoratedBox(
@@ -66,7 +75,7 @@ class ScanButton extends StatelessWidget {
             // top of the guaranteed-opaque base above ──────────────────
             Positioned.fill(
               child: GlassButton.custom(
-                onTap: enabled ? state.analyzeData : () {},
+                onTap: scan ?? () {},
                 enabled: enabled,
                 width: _size,
                 height: _size,
@@ -82,13 +91,20 @@ class ScanButton extends StatelessWidget {
                 glowColor: kDockWhiteGlow.withValues(alpha: kDockGlowAlpha),
                 glowRadius: kDockGlowRadius,
                 interactionScale: kDockInteractionScale,
-                child: Center(
-                  child: state.isLoading
-                      ? const CupertinoActivityIndicator(color: CupertinoColors.white)
-                      : const Icon(
-                    CupertinoIcons.wand_stars,
-                    size: 24,
-                    color: CupertinoColors.white,
+                child: Semantics(
+                  label: 'Run Scan',
+                  button: true,
+                  enabled: enabled,
+                  child: Center(
+                    child: state.isLoading
+                        ? const CupertinoActivityIndicator(
+                            color: CupertinoColors.white,
+                          )
+                        : const Icon(
+                            CupertinoIcons.wand_stars,
+                            size: 24,
+                            color: CupertinoColors.white,
+                          ),
                   ),
                 ),
               ),
