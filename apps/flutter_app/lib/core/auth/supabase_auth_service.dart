@@ -88,7 +88,7 @@ class InsightFlowSupabaseAuthService {
         persistSession: !powerBiConnect && !powerBiReport && shouldPersistSupabaseSession(
           isExcelAuthDialog: ExcelAuthBridge.isAuthDialog,
         ),
-        autoRefreshToken: true,
+        autoRefreshToken: !powerBiConnect,
       );
 
   /// Use local scope so signing out on this installation does not revoke

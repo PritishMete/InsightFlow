@@ -1,6 +1,10 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import 'package:http/http.dart' as http;
+import '../../core/auth/authenticated_http.dart' show insightFlowBackendBaseUrl;
+import '../../core/auth/powerbi_pairing.dart';
+import '../../core/auth/powerbi_mode.dart';
 import '../../core/auth/auth_captcha.dart';
 import '../../core/auth/captcha_timeout.dart';
 import '../../core/auth/supabase_auth_service.dart';
@@ -21,6 +25,8 @@ class _SignInScreenState extends State<SignInScreen> {
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
 
+  http.Client? _reportAttempt;
+  String? _match;
   bool _loading = false;
   bool _sendingLink = false;
   DateTime? _lastLinkRequest;
@@ -38,11 +44,18 @@ class _SignInScreenState extends State<SignInScreen> {
   @override
   void initState() {
     super.initState();
+    if (powerBiReport) _rememberDevice = false;
     InsightFlowAuthCaptcha.prewarm();
+    if (powerBiStartGoogle) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _signInWithGoogle();
+      });
+    }
   }
 
   @override
   void dispose() {
+    _reportAttempt?.close();
     _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
@@ -179,7 +192,51 @@ class _SignInScreenState extends State<SignInScreen> {
     if (mounted) setState(() => _loading = false);
   }
 
+  Future<void> _openBrowser({required bool google}) async {
+    if (_loading) return;
+    final client = http.Client();
+    _passwordController.clear();
+    setState(() {
+      _reportAttempt = client;
+      _loading = true;
+      _error = null;
+      _match = null;
+    });
+    bool active() => mounted && identical(_reportAttempt, client) &&
+        InsightFlowSupabaseAuthService.currentSession == null;
+    try {
+      final refresh = await PowerBiPairing(client, insightFlowBackendBaseUrl)
+          .followBrowser(google: google, active: active, launch: (request, match) {
+        setState(() => _match = match);
+        openPowerBiBrowser(request);
+      });
+      if (active()) {
+        await InsightFlowSupabaseAuthService.client.auth.setSession(refresh);
+      }
+    } catch (_) {
+      if (active()) {
+        setState(() {
+          _messageIsError = true;
+          _error = 'Browser sign-in did not finish. Try again in the latest InsightFlow report.';
+        });
+      }
+    } finally {
+      client.close();
+      if (mounted && identical(_reportAttempt, client)) _cancelBrowser();
+    }
+  }
+
+  void _cancelBrowser() {
+    _reportAttempt?.close();
+    setState(() {
+      _reportAttempt = null;
+      _match = null;
+      _loading = false;
+    });
+  }
+
   Future<void> _signInWithGoogle() async {
+    if (powerBiReport) return _openBrowser(google: true);
     if (_loading || _showCreateAccount || _transitioning) return;
     FocusManager.instance.primaryFocus?.unfocus();
     _retrySignIn = null;
@@ -547,11 +604,15 @@ class _SignInScreenState extends State<SignInScreen> {
             onSubmitted: _signIn,
           ),
           const SizedBox(height: 24),
-          _figmaRememberControl(),
+          if (!powerBiReport) _figmaRememberControl()
+          else const Text('This session lasts while the report is open.'),
           if (_error != null) ...[
             const SizedBox(height: 12),
             FigmaAuthMessage(text: _error!, error: _messageIsError),
           ],
+          if (powerBiReport && _error != null && _messageIsError)
+            TextButton(onPressed: _loading ? null : () => _openBrowser(google: false),
+              child: const Text('Finish sign-in in browser')),
           if (_error != null && _retrySignIn != null)
             TextButton(onPressed: _loading ? null : _retrySignIn, child: const Text('Try again')),
           if (_emailVerificationRequired)
@@ -671,6 +732,23 @@ class _SignInScreenState extends State<SignInScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_reportAttempt != null) {
+      return Scaffold(body: Center(child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('Continue in your browser', style: TextStyle(fontSize: 21)),
+          const SizedBox(height: 16),
+          if (_match != null) ...[
+            const Text('Approve only if this reference matches. No typing required.'),
+            const SizedBox(height: 12),
+            Text(_match!, style: const TextStyle(fontSize: 26, letterSpacing: 3)),
+          ],
+          const SizedBox(height: 16),
+          const LinearProgressIndicator(),
+          TextButton(onPressed: _cancelBrowser, child: const Text('Cancel')),
+        ]),
+      )));
+    }
     if (!_showCreateAccount) {
       return FigmaAuthScaffold(signInLayout: true, child: _signInForm());
     }

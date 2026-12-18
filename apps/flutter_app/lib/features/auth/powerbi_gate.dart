@@ -194,3 +194,98 @@ class _PowerBiGateState extends State<PowerBiGate> {
     );
   }
 }
+
+/// A browser login never releases a session without a separate user gesture.
+class PowerBiApproval extends StatefulWidget {
+  const PowerBiApproval({
+    super.key,
+    required this.request,
+    required this.email,
+  });
+  final String request;
+  final String email;
+  @override
+  State<PowerBiApproval> createState() => _PowerBiApprovalState();
+}
+
+class _PowerBiApprovalState extends State<PowerBiApproval> {
+  String? _status;
+  Future<void> _approve() async {
+    if (_status != null) return;
+    setState(() => _status = 'Connecting…');
+    final client = http.Client();
+    try {
+      final auth = InsightFlowSupabaseAuthService.client.auth;
+      final session = auth.currentSession!;
+      if (session.user.emailConfirmedAt == null ||
+          session.user.email != widget.email) {
+        throw StateError('Account changed');
+      }
+      auth.stopAutoRefresh();
+      await PowerBiPairing(
+        client,
+        insightFlowBackendBaseUrl,
+      ).approve(widget.request, session.accessToken, session.refreshToken!);
+      if (mounted)
+        setState(
+          () =>
+              _status = 'Approved. Return to Power BI. You can close this tab.',
+        );
+    } catch (_) {
+      if (mounted)
+        setState(
+          () => _status =
+              'Unable to connect. Close this tab and start again from your report.',
+        );
+    } finally {
+      client.close();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 400),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Connect Power BI',
+                style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 18),
+              Text(widget.email),
+              const SizedBox(height: 18),
+              if (_status != null)
+                Text(_status!)
+              else ...[
+                const Text(
+                  'Only approve if you started this sign-in in your own trusted report and the reference below matches the one in Power BI. Otherwise close this tab.',
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  widget.request.split('.')[1].substring(0, 8),
+                  style: const TextStyle(fontSize: 26, letterSpacing: 3),
+                ),
+                const SizedBox(height: 18),
+                FilledButton(
+                  onPressed: _approve,
+                  child: const Text('References match — connect Power BI'),
+                ),
+                TextButton(
+                  onPressed: () =>
+                      setState(() => _status = 'Declined. Close this tab.'),
+                  child: const Text('Decline'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}

@@ -104,7 +104,6 @@ class _AuthGateState extends State<AuthGate> {
         final user = InsightFlowSupabaseAuthService.currentUser;
         if (user == null) {
           RefreshNavigation.unbind();
-          if (powerBiReport) return const PowerBiGate();
           return isRunningInsideOffice
               ? const ExcelAuthGate()
               : const SignInScreen();
@@ -113,6 +112,7 @@ class _AuthGateState extends State<AuthGate> {
           RefreshNavigation.unbind();
           return const _SupabaseEmailVerificationScreen();
         }
+        if (powerBiPending != null) return PowerBiApproval(request: powerBiPending!, email: InsightFlowSupabaseAuthService.currentSession?.user.email ?? '');
         if (powerBiConnect) return PowerBiGate(email: InsightFlowSupabaseAuthService.currentSession?.user.email ?? '');
         return _AuthenticatedGate(key: ValueKey(user.uid), user: user, onOnboardingCancelled: _onOnboardingCancelled);
       },

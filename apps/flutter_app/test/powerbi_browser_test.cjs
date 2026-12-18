@@ -1,0 +1,24 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const script=fs.readFileSync(__dirname+'/../web/powerbi_browser.js','utf8');
+const address='https://insightflow-3e8.pages.dev/';
+const request='google.01234567-abcd-4123-8abc-0123456789ab.'+'a'.repeat(43);
+const saved=new Map();
+function load(path,framed=false,now=1) {
+  const window={};
+  window.top=framed?{}:window;
+  const sessionStorage={setItem:(k,v)=>saved.set(k,v),getItem:k=>saved.get(k),removeItem:k=>saved.delete(k)};
+  const history={replaceState:(_,__,url)=>window.cleaned=url};
+  vm.runInNewContext(script,{window,history,location:new URL(address+path),URLSearchParams,sessionStorage,Date:{now:()=>now}});
+  return window;
+}
+const start='?powerbi=connect#report='+request;
+assert.equal(load(start,true).__powerBiPending,undefined);
+assert.equal(load(start+'x').__powerBiPending,undefined);
+assert.equal(load(start).cleaned,'/?powerbi=connect');
+assert.equal(load('?code=fixture').__powerBiPending,request);
+assert.equal(load('?code=fixture').__powerBiPending,undefined);
+assert.equal(load(start).__powerBiStartGoogle,true);
+assert.equal(load('?code=fixture',false,180001).__powerBiPending,undefined);
+assert.equal(load(start.replace('google','password')).__powerBiStartGoogle,undefined);
+assert.equal(saved.size,0);
+console.log('Top-level, correlation, expiry, replay and browser-return checks passed');

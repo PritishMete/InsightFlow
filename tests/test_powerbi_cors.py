@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.middleware.cors import CORSMiddleware
-from core.powerbi_cors import PowerBICors, CLAIM, READS
+from core.powerbi_cors import PowerBICors, CREATE, CLAIM, READS
 
 
 app = FastAPI()
@@ -12,7 +12,7 @@ allow = "access-control-allow-origin"
 
 
 def test_only_scoped_preflights():
-    for path, method, header in [(CLAIM, "POST", "Content-Type"),
+    for path, method, header in [(CREATE, "POST", "Content-Type"), (CLAIM, "POST", "Content-Type"),
                                  *((p, "GET", "Authorization,X-InsightFlow-Workspace-ID") for p in READS)]:
         headers = {"origin": "null", "access-control-request-method": method,
                    "access-control-request-headers": header}
