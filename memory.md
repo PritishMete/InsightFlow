@@ -211,3 +211,8 @@ fragment before loading Office.js and scopes Google return state to that tab.
 The API permits JSON handoff creation from credential-free sandbox requests.
 Use the updated visual for browser launch. The older Connect package cannot
 handle the launch message. No workspace authorization policy changes.
+
+The first live handoff probe returned 403 after a successful preflight.
+Apply the same exact JSON create/claim predicate in origin protection and CORS.
+Reject cookies, authorization headers and unrelated writes. Poll every eight
+seconds to leave room for creation and approval in the existing rate budget.

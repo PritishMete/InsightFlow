@@ -7,6 +7,18 @@ CLAIM = "/v1/excel-auth/handoff/claim"
 READS = {"/v1/authz/me", "/v1/authz/invitations/pending", "/v1/authz/management/overview"}
 
 
+def is_report_handoff(scope):
+    # Never accept ambient authority. The normal route still validates
+    # independent capabilities, transaction expiry and single-use claims.
+    if scope.get("method") != "POST" or scope.get("path") not in (CREATE, CLAIM):
+        return False
+    headers = Headers(scope=scope)
+    return (headers.getlist("origin") == ["null"]
+            and "cookie" not in headers and "authorization" not in headers
+            and len(headers.getlist("content-type")) == 1
+            and headers.get("content-type", "").split(";")[0].strip() == "application/json")
+
+
 class PowerBICors:
     def __init__(self, app):
         self.app = app
@@ -28,7 +40,7 @@ class PowerBICors:
                 # Claim is authenticated by the existing single-use capability in the body.
                 if path in (CREATE, CLAIM) and method == "POST":
                     allowed = ("content-type" in requested if preflight else
-                               headers.get("content-type", "").split(";")[0].strip() == "application/json")
+                               is_report_handoff(scope))
                 elif path in READS and method == "GET":
                     allowed = ("authorization" in requested if preflight else
                                headers.get("authorization", "").startswith("Bearer "))

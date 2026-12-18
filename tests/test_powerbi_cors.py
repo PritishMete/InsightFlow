@@ -1,10 +1,12 @@
 from fastapi import FastAPI
+from security_hardening import OriginProtectionMiddleware
 from fastapi.testclient import TestClient
 from starlette.middleware.cors import CORSMiddleware
 from core.powerbi_cors import PowerBICors, CREATE, CLAIM, READS
 
 
 app = FastAPI()
+app.add_middleware(OriginProtectionMiddleware)
 app.add_middleware(CORSMiddleware, allow_origins=["https://example.org"])
 app.add_middleware(PowerBICors)
 client = TestClient(app)
@@ -35,3 +37,18 @@ def test_no_ambient_access_or_auth_bypass():
         assert allow not in client.get(path, headers=headers | {"cookie": "a=b"}).headers
     assert allow not in client.post(CLAIM, headers={"origin": "null"}).headers
     assert client.post(CLAIM, headers={"origin": "null"}, json={}).headers[allow] == "*"
+
+
+def test_origin_guard_limits_real_writes_to_json_handoffs():
+    origin = {"origin": "null"}
+    for path in (CREATE, CLAIM):
+        # Downstream has no routes, so 404 confirms origin protection passed.
+        assert client.post(path, headers=origin, json={}).status_code == 404
+        for bad in ({"cookie": "a=b"}, {"authorization": "Bearer test"},
+                    {"origin": "https://other.invalid"}, {"content-type": "text/plain"}):
+            response = client.post(path, headers=origin | bad, json={})
+            assert response.status_code == 403
+            assert allow not in response.headers
+    for path in ("/v1/excel-auth/handoff/complete", "/v1/excel-auth/handoff/cancel",
+                 "/v1/authz/me", "/other"):
+        assert client.post(path, headers=origin, json={}).status_code == 403
