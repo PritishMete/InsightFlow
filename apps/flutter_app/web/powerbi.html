@@ -22,6 +22,7 @@ if (!embedded) {
   indicator.textContent = 'Open this page from the InsightFlow Power BI test visual.';
 }
 if (embedded) {
+  window.__insightFlowReport = true;
   window.__isOfficeHost = false;
   // Keep guest state inside this one document. No parent, cookie or disk access.
   function ephemeralStore() {

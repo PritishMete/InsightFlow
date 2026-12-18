@@ -194,3 +194,5 @@ The API permits credential-free sandbox CORS only for capability claim and
 bearer-authenticated account, invitation and overview reads. Other API calls
 remain subject to existing origin restrictions. No report data is imported.
 Deploy the backend and web build together. Test both methods in Desktop.
+
+Power BI Desktop release testing reproduced a cross-origin WindowProxy error in Dart equality. Keep frame checks in the HTML entry points and read only primitive flags in Flutter.
