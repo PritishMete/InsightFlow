@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'supabase_auth_service.dart';
 import '../interop/excel_mutation_authorization.dart';
 import '../config/backend_origin.dart';
+import '../security/outbound_privacy_guard.dart';
 
 String insightFlowWorkspaceId = String.fromEnvironment(
   'INSIGHTFLOW_WORKSPACE_ID',
@@ -670,7 +671,7 @@ Future<Map<String, String>> supabaseAuthHeaders({String? resourceId}) async {
 
 Future<String?> _resolveDatasetId(String sourceSheetName) async {
   final id = await getWorkbookDatasetId(sourceSheetName);
-  if (id == null || id.isEmpty) return null;
+  if (id == null || !OutboundPrivacyGuard.isExcelDatasetId(id)) return null;
   try {
     final headers = await authHeaders(resourceId: id);
     final uid = InsightFlowSupabaseAuthService.currentSupabaseUser?.id;
@@ -738,7 +739,7 @@ Future<bool> prepareExcelWorksheetCreation({
 }) async {
   clearExcelMutationAuthorization();
   final workspace = insightFlowWorkspaceId;
-  if (workspace.isEmpty) return false;
+  if (!OutboundPrivacyGuard.isExcelWorkspaceId(workspace)) return false;
   try {
     final token = await _requireSupabaseAccessToken();
     if (workspace != insightFlowWorkspaceId) return false;
@@ -761,12 +762,18 @@ Future<bool> authorizeExcelOperation({
   required String action,
   required String resourceId,
 }) async {
-  if (insightFlowWorkspaceId.isEmpty) return false;
+  if (!OutboundPrivacyGuard.isExcelWorkspaceId(insightFlowWorkspaceId)) {
+    return false;
+  }
   final safeResourceId = _safeResourceId(resourceId);
 
   if (action == 'data.view' ||
       action == 'history.view' ||
       action == 'organization.view') {
+    if (!OutboundPrivacyGuard.isExcelDatasetId(safeResourceId) &&
+        !OutboundPrivacyGuard.isExcelWorkingCopyId(safeResourceId)) {
+      return false;
+    }
     return _checkAuthorization(
       backendBaseUrl: backendBaseUrl,
       action: action,
@@ -774,7 +781,7 @@ Future<bool> authorizeExcelOperation({
     );
   }
 
-  final datasetId = safeResourceId.startsWith('wc_')
+  final datasetId = OutboundPrivacyGuard.isExcelWorkingCopyId(safeResourceId)
       ? safeResourceId
       : await _resolveDatasetId(resourceId);
   if (datasetId == null) return false;
@@ -819,7 +826,10 @@ Future<bool> authorizeExcelOperation({
     datasetId: datasetId,
   );
   final workingCopyId = copy?['working_copy_id']?.toString();
-  if (workingCopyId == null || workingCopyId.isEmpty) return false;
+  if (workingCopyId == null ||
+      !OutboundPrivacyGuard.isExcelWorkingCopyId(workingCopyId)) {
+    return false;
+  }
 
   final token = await _requireSupabaseAccessToken();
   await setExcelMutationAuthorization(
@@ -853,7 +863,8 @@ Future<bool> authorizeWorkingCopyExcelMutation({
   required String backendBaseUrl,
   required String workingCopyId,
 }) async {
-  if (insightFlowWorkspaceId.isEmpty || workingCopyId.trim().isEmpty) {
+  if (!OutboundPrivacyGuard.isExcelWorkspaceId(insightFlowWorkspaceId) ||
+      !OutboundPrivacyGuard.isExcelWorkingCopyId(workingCopyId)) {
     return false;
   }
   final safeResourceId = _safeResourceId(workingCopyId);

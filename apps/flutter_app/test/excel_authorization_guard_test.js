@@ -8,17 +8,26 @@ const source = fs.readFileSync(
   "utf8"
 );
 
+const privacySource = fs.readFileSync(
+  path.join(__dirname, "..", "web", "excel_privacy_guard.js"),
+  "utf8"
+);
+const workspaceId = "org_" + "1".repeat(32);
+const datasetId = "ds_" + "a".repeat(64);
+
 function createGuardHarness() {
   const requests = [];
   let status = 200;
   const context = {
     window: {},
+    URL,
     fetch: async (url, options) => {
       requests.push({ url, options });
       return { status };
     },
   };
   vm.createContext(context);
+  vm.runInContext(privacySource, context);
   vm.runInContext(source, context);
   return {
     window: context.window,
@@ -40,7 +49,7 @@ async function main() {
   // A separate report worksheet is protected by the workspace worksheet.create permission.
   harness.window.insightflowSetMutationAuthorization(
     "test-access-token",
-    "workspace-1",
+    workspaceId,
     "",
     "worksheet.create",
     "https://backend.example"
@@ -61,17 +70,17 @@ async function main() {
     "https://backend.example/v1/authz/check"
   );
   const workspaceHeaders = harness.requests[0].options.headers;
-  assert.strictEqual(workspaceHeaders["X-InsightFlow-Workspace-ID"], "workspace-1");
+  assert.strictEqual(workspaceHeaders["X-InsightFlow-Workspace-ID"], workspaceId);
   assert.strictEqual(workspaceHeaders["X-InsightFlow-Resource-ID"], undefined);
   const workspaceBody = JSON.parse(harness.requests[0].options.body);
-  assert.strictEqual(workspaceBody.workspace_id, "workspace-1");
+  assert.strictEqual(workspaceBody.workspace_id, workspaceId);
   assert.strictEqual(workspaceBody.action, "worksheet.create");
   assert.strictEqual(workspaceBody.resource_id, undefined);
 
   // Empty resource IDs must never authorize source mutations.
   harness.window.insightflowSetMutationAuthorization(
     "test-access-token",
-    "workspace-1",
+    workspaceId,
     "",
     "excel.mutate.original",
     "https://backend.example"
@@ -85,8 +94,8 @@ async function main() {
   // Existing resource-scoped mutations retain the original request contract.
   harness.window.insightflowSetMutationAuthorization(
     "test-access-token",
-    "workspace-1",
-    "dataset-1",
+    workspaceId,
+    datasetId,
     "excel.mutate.original",
     "https://backend.example"
   );
@@ -95,10 +104,10 @@ async function main() {
     true
   );
   const scopedRequest = harness.requests[1];
-  assert.strictEqual(scopedRequest.options.headers["X-InsightFlow-Resource-ID"], "dataset-1");
+  assert.strictEqual(scopedRequest.options.headers["X-InsightFlow-Resource-ID"], datasetId);
   assert.strictEqual(
     JSON.parse(scopedRequest.options.body).resource_id,
-    "dataset-1"
+    datasetId
   );
 
   // Backend denial is still enforced.
