@@ -1,13 +1,13 @@
 (function (root) {
   "use strict";
 
-  // Explicitly load only in a developer/test task pane with this synthetic
-  // fixture. This file is outside web/ and is never shipped with the add-in.
+  // Loaded on demand for the developer audit and imported by its Node tests.
+  // Loading this file alone does not install an observer.
   const fixture = Object.freeze({
     header: "AuditHeaderZ9K6",
     cell: "AuditCellB8R2",
     value: "AuditSyntheticValueQ4P1",
-    query: "Show the most likely primary key for AuditQueryQ7K2.",
+    query: "Count records by AuditHeaderZ9K6",
     worksheet: "AuditWorksheetS5N3",
     workbook: "AuditWorkbookF4M7.xlsx",
   });
@@ -168,5 +168,27 @@
   }
 
   if (typeof module !== "undefined") module.exports = { fixture, install };
-  else root.insightflowSyntheticPrivacyAudit = Object.freeze({ fixture, install });
+  else {
+    let active;
+    root.insightflowStartSyntheticPrivacyAudit = function () {
+      if (root.__isOfficeHost !== true || active) return false;
+      active = install(root);
+      return true;
+    };
+    root.insightflowFinishSyntheticPrivacyAudit = function (operationsCompleted) {
+      if (!active) return JSON.stringify({ result: "unverified", requests: [] });
+      const report = active.report();
+      active.stop();
+      active = null;
+      const sawAuthorization = report.requests.some((request) =>
+        request.requestOccurred && request.payloadInspected &&
+        request.requestType === "POST" && request.endpoint.endsWith("/v1/authz/check")
+      );
+      return JSON.stringify({
+        result: report.result === "fail" ? "fail" :
+          operationsCompleted && sawAuthorization ? report.result : "unverified",
+        requests: report.requests.map(({ transport, result, ...metadata }) => metadata),
+      });
+    };
+  }
 })(globalThis);

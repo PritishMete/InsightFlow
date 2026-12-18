@@ -1,12 +1,10 @@
 # Excel secure-local processing and audit
 
-The Excel scan panel reports the local execution policy only when the authorized
+The compact **Secure local mode** indicator appears only when the authorized
 Excel task pane recognizes the workbook host, the guarded worksheet writer,
 the local worksheet reader and query engine, an authorized workspace identifier,
 and a valid HTTPS backend origin. Missing or mismatched components keep both
-the scan control and scan handler blocked. The panel's **Privacy audit: Ready**
-describes the required runtime controls. It does not report a completed network
-capture or certify Office, other applications, or the production deployment.
+the scan control and scan handler blocked. **View privacy details** opens the modal checklist. The indicator describes runtime controls and does not assert a completed network audit.
 
 ## Request inventory
 
@@ -29,27 +27,23 @@ explicit cloud upload workflows are separate from this Excel scan.
 1. Run `node apps/flutter_app/test/excel_privacy_audit_test.js` for the
    automated contract. It exercises the local profiling and query code, the
    real authorization request builder and synthetic leak rejection.
-2. After an approved deployment, first use a synthetic workbook named
-   `AuditWorkbookF4M7.xlsx` with a sheet named `AuditWorksheetS5N3`.
-   Add header `AuditHeaderZ9K6`, cells `AuditCellB8R2` and
-   `AuditSyntheticValueQ4P1`, and use a synthetic query containing
-   `AuditQueryQ7K2`. No real workbook or query belongs in this audit.
-3. If the Excel host exposes a developer inspector, explicitly load the
-   reviewed `test/excel_privacy_audit.js` observer in the authenticated
-   synthetic task pane before the scan. It is deliberately excluded from
-   production web assets. Run
-   `const audit = insightflowSyntheticPrivacyAudit.install(window)`.
-   Record `audit.report()` after the synthetic scan and query, then call
-   `audit.stop()`. The observer covers task-pane fetch, XHR and beacons
-   installed after it starts. It blocks detected fixture content and opaque
-   or unclassified requests. Use the developer network inspector to check
-   static resources and coverage gaps without exporting request headers,
-   authentication bodies, URLs with parameters or raw payloads.
-4. Record the scrubbed endpoint, request type, dispatch flag, detection
-   flags, and result only. The observer does not persist audit payloads or
-   credentials. An unavailable inspector, opaque transport or incomplete
-   capture leaves live privacy **unverified**. Test Myntra only after the
-   synthetic host audit passes.
+2. In Mac Excel, use a blank synthetic workbook. Name the worksheet
+   `AuditWorksheetS5N3` and select exactly A1:A3 containing
+   `AuditHeaderZ9K6`, `AuditCellB8R2`, and `AuditSyntheticValueQ4P1` in order.
+   Open Pipelines and choose Active Selection.
+3. Open **View privacy details**, then press and hold the **Excel scan privacy**
+   dialog title to run the developer audit. That gesture remains inactive
+   unless the authenticated secure-local runtime validates the exact
+   synthetic worksheet and cells. The observer loads on demand. It wraps
+   task-pane fetch, XHR and beacons while the regular scan, authorized report
+   write and fixed synthetic query run, then removes its wrappers.
+4. Read the **Synthetic privacy audit** dialog. A pass requires both local
+   operations to complete and an inspected worksheet authorization request.
+   Reports contain allowlisted endpoint, request type, and detection/coverage
+   flags only. No credentials, payloads or worksheet contents are recorded.
+   This in-pane audit does not cover native Office transport, static resource
+   loads, or background traffic in another context. Those paths require
+   independent capture if they are in scope.
 
 The source workbook is preserved. This change does not change authentication,
 authorization decisions, or the approval needed for a merge or deployment.
