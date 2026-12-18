@@ -1,0 +1,38 @@
+"""Credential-free CORS for the sandbox. An opaque origin proves no identity."""
+from starlette.datastructures import Headers
+from starlette.middleware.cors import CORSMiddleware
+
+CLAIM = "/v1/excel-auth/handoff/claim"
+READS = {"/v1/authz/me", "/v1/authz/invitations/pending", "/v1/authz/management/overview"}
+
+
+class PowerBICors:
+    def __init__(self, app):
+        self.app = app
+        self.public = CORSMiddleware(
+            app, allow_origins=["*"], allow_credentials=False,
+            allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type",
+                "X-InsightFlow-Workspace-ID", "X-InsightFlow-Resource-ID"],
+        )
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            headers = Headers(scope=scope)
+            if headers.getlist("origin") == ["null"] and "cookie" not in headers:
+                path = scope["path"]
+                preflight = scope["method"] == "OPTIONS"
+                method = headers.get("access-control-request-method") if preflight else scope["method"]
+                requested = {h.strip().lower() for h in
+                             headers.get("access-control-request-headers", "").split(",")}
+                # Claim is authenticated by the existing single-use capability in the body.
+                if path == CLAIM and method == "POST":
+                    allowed = ("content-type" in requested if preflight else
+                               headers.get("content-type", "").split(";")[0].strip() == "application/json")
+                elif path in READS and method == "GET":
+                    allowed = ("authorization" in requested if preflight else
+                               headers.get("authorization", "").startswith("Bearer "))
+                else:
+                    allowed = False
+                if allowed:
+                    return await self.public(scope, receive, send)
+        return await self.app(scope, receive, send)

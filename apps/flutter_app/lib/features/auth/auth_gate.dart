@@ -24,6 +24,8 @@ import 'organization_onboarding_screen.dart';
 import 'employee_profile_onboarding_screen.dart';
 import 'sign_in_screen.dart';
 import 'excel_auth_gate.dart';
+import '../../core/auth/powerbi_mode.dart';
+import 'powerbi_gate.dart';
 
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
@@ -102,6 +104,7 @@ class _AuthGateState extends State<AuthGate> {
         final user = InsightFlowSupabaseAuthService.currentUser;
         if (user == null) {
           RefreshNavigation.unbind();
+          if (powerBiReport) return const PowerBiGate();
           return isRunningInsideOffice
               ? const ExcelAuthGate()
               : const SignInScreen();
@@ -110,6 +113,7 @@ class _AuthGateState extends State<AuthGate> {
           RefreshNavigation.unbind();
           return const _SupabaseEmailVerificationScreen();
         }
+        if (powerBiConnect) return PowerBiGate(email: InsightFlowSupabaseAuthService.currentSession?.user.email ?? '');
         return _AuthenticatedGate(key: ValueKey(user.uid), user: user, onOnboardingCancelled: _onOnboardingCancelled);
       },
     );
