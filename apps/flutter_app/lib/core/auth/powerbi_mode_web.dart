@@ -36,3 +36,11 @@ final powerBiConnect =
     _topLevel?.toDart == true &&
     Uri.base.path == '/' &&
     (Uri.base.queryParameters['powerbi'] == 'connect' || _pending != null);
+
+@JS('window.__askPowerBi')
+external JSPromise<JSString> _askPowerBi(JSString query);
+
+Future<String> askPowerBi(String query) async {
+  if (!powerBiReport) throw StateError('Report required');
+  return (await _askPowerBi(query.toJS).toDart).toDart;
+}

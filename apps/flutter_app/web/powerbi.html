@@ -24,6 +24,20 @@ if (!embedded) {
 if (embedded) {
   window.__insightFlowReport = true;
   window.__isOfficeHost = false;
+  // Return only the result, never the underlying Power BI table.
+  window.__askPowerBi = question => new Promise(resolve => {
+    const {port1,port2} = new MessageChannel();
+    function finish(answer) {
+      clearTimeout(timer);
+      port1.close();
+      resolve(answer);
+    }
+    const timer = setTimeout(() => finish('Update the InsightFlow visual and bind report fields.'), 5000);
+    port1.onmessage = ({data}) => {
+      if (typeof data === 'string' && data.length <= 4096) finish(data);
+    };
+    window.parent.postMessage('insightflow:query:v1:' + question, '*', [port2]);
+  });
   // Keep guest state inside this one document. No parent, cookie or disk access.
   function ephemeralStore() {
     const entries = new Map();

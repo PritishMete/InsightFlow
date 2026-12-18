@@ -1,5 +1,6 @@
 // lib/features/dashboard/data_screen.dart
 import '../neural_chat/report_request.dart';
+import '../../core/auth/powerbi_mode.dart' as pbi;
 import '../neural_chat/sales_report.dart';
 import '../neural_chat/local_fill.dart';
 import 'dart:async';
@@ -1948,6 +1949,20 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     // Managed rows stay server-side. Never calculate an answer from a preview.
     if (isManagedDatasetSession) {
       await _executeSmartQuery(query);
+      return;
+    }
+    if (pbi.powerBiReport && dataSourceMode != DataSourceMode.uploadedFile) {
+      String answer;
+      try {
+        answer = await pbi.askPowerBi(query);
+      } catch (_) {
+        answer = 'Power BI did not respond. Refresh InsightFlow and retry.';
+      }
+      if (!mounted) return;
+      setState(() {
+        isSearchingChat = false;
+        chatHistory.add({"sender": "system", "text": answer});
+      });
       return;
     }
     // Only direct user chat may start these reports. Never route a scan here.
