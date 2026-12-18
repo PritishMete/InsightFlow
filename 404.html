@@ -3,9 +3,10 @@
 <head>
   <base href="/">
   <meta charset="UTF-8">
-  <meta name="detail-analysis-build-id" content="1e65ea7d3424b8fb2e4521c00343f13e532a1677">
+  <meta name="detail-analysis-build-id" content="88623955d80148a7051d478fdf85f2561cdd371a">
   <meta name="google-signin-client_id" content="791927014116-q7fn5ki7os8qtf2i3orm5rqk54b8e46i.apps.googleusercontent.com">
   <title>InsightFlow</title>
+  <script src="powerbi_browser.js"></script>
   <!-- Negotiate the SDK connection alongside Office and Flutter startup.
        Only the enabled sign-in screen requests the actual provider script. -->
   <link rel="preconnect" href="https://js.hcaptcha.com">
@@ -96,7 +97,7 @@
 
     // Flutter reads buildConfig while evaluating the bootstrap script, so it
     // must be installed before the script is appended to the document.
-    var buildCommit = "1e65ea7d3424b8fb2e4521c00343f13e532a1677";
+    var buildCommit = "88623955d80148a7051d478fdf85f2561cdd371a";
     window._flutter = window._flutter || {};
     window._flutter.buildConfig = {
       builds: [{
