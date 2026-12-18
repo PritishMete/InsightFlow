@@ -44,6 +44,7 @@ function setup({width = 1440, preload = true, renderThrows = false, synchronousT
     remove: () => { removed++; },
   };
   const window = {
+    __insightFlowReport: arguments[0]?.report === true,
     innerWidth: width,
     setTimeout: (fn, delay) => {
       const id = ++nextTimer;
@@ -373,4 +374,14 @@ test("Google uses the backend tag while Supabase receives the unmodified token",
     assert.deepEqual(JSON.parse(await result), {token: action === "google_sign_in" ? "hcaptcha:verified" : "verified"});
   }
   assert.equal(env.removed(), 4);
+});
+
+test("Power BI sends only fixed error labels", async () => {
+  for (const [input, expected] of [["network-error","hc_network_error"], ["challenge-error","hc_challenge_error"], ["private text","provider_unavailable"]]) {
+    const env = setup({report:true});
+    const outcome = env.requestOutcome("site", "password_sign_in");
+    await flush();
+    env.options()["error-callback"](input);
+    assert.deepEqual(JSON.parse(await outcome), {error:expected});
+  }
 });

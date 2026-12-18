@@ -216,3 +216,9 @@ The first live handoff probe returned 403 after a successful preflight.
 Apply the same exact JSON create/claim predicate in origin protection and CORS.
 Reject cookies, authorization headers and unrelated writes. Poll every eight
 seconds to leave room for creation and approval in the existing rate budget.
+
+Power BI CAPTCHA failures use anonymous diagnostic sessions. Search all
+diagnostics by the pbi-captcha reference shown in the report or the
+powerbi_captcha category. Only allowlisted failure labels are accepted from
+opaque origins. No email, login credentials, raw provider messages or
+challenge answers are added. Delivery is best effort and independent of login.

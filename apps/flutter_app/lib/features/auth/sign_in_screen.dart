@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../../core/auth/authenticated_http.dart' show insightFlowBackendBaseUrl;
 import '../../core/auth/powerbi_pairing.dart';
 import '../../core/auth/powerbi_mode.dart';
+import '../../core/services/diagnostic_telemetry_service.dart';
 import '../../core/auth/auth_captcha.dart';
 import '../../core/auth/captcha_timeout.dart';
 import '../../core/auth/supabase_auth_service.dart';
@@ -137,6 +138,7 @@ class _SignInScreenState extends State<SignInScreen> {
   Future<void> _signIn() async {
     _retrySignIn = null;
     if (_loading || _showCreateAccount) return;
+    if (powerBiReport) InsightFlowDiagnosticTelemetry.reportFailure = null;
     final email = _emailController.text.trim();
     final password = _passwordController.text;
 
@@ -610,6 +612,8 @@ class _SignInScreenState extends State<SignInScreen> {
             const SizedBox(height: 12),
             FigmaAuthMessage(text: _error!, error: _messageIsError),
           ],
+          if (powerBiReport && _error != null && InsightFlowDiagnosticTelemetry.reportFailure != null)
+            SelectableText('Support reference  ${InsightFlowDiagnosticTelemetry.reportFailure}'),
           if (powerBiReport && _error != null && _messageIsError)
             TextButton(onPressed: _loading ? null : () => _openBrowser(google: false),
               child: const Text('Finish sign-in in browser')),

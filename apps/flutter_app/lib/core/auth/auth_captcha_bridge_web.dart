@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:js_interop';
+import 'powerbi_mode.dart';
 
 import 'captcha_timeout.dart';
 import '../config/backend_origin.dart';
@@ -29,6 +30,8 @@ String _safeCode(Object? value) {
     return value;
   }
   const internalCodes = {
+    'hc_network_error', 'hc_challenge_error', 'hc_challenge_closed',
+    'hc_challenge_expired', 'hc_internal_error', 'hc_invalid_data', 'hc_rate_limited',
     'provider_unavailable', 'script_load_failed', 'render_failed',
     'dialog_unavailable', 'challenge_timeout', 'challenge_expired',
     'interactive_timeout', 'challenge_slow', 'unsupported_browser',
@@ -38,7 +41,7 @@ String _safeCode(Object? value) {
 }
 
 Future<String> requestAuthCaptcha(String siteKey, String action) async {
-  final correlation = InsightFlowDiagnosticTelemetry.correlationId('captcha');
+  final correlation = InsightFlowDiagnosticTelemetry.correlationId(powerBiReport ? 'pbi-captcha' : 'captcha');
   final timer = Stopwatch()..start();
   void report(String stage, String status, [String? code]) {
     try {
@@ -105,6 +108,8 @@ Future<String> requestAuthCaptcha(String siteKey, String action) async {
       'CAPTCHA configuration is unavailable for this website. Please contact support.',
     '200100' =>
       'CAPTCHA could not verify your device clock. Check the date and time, then retry.',
+    'hc_network_error' || 'hc_challenge_error' || 'hc_challenge_closed' ||
+    'hc_challenge_expired' || 'hc_internal_error' || 'hc_invalid_data' || 'hc_rate_limited' ||
     '200500' || 'provider_unavailable' || 'script_load_failed' || 'render_failed' =>
       'CAPTCHA could not connect. Check your internet connection and try again.',
     '110600' || '110620' || 'challenge_timeout' || 'challenge_expired' ||

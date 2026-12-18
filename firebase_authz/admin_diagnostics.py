@@ -244,7 +244,20 @@ def claim_session(item: SessionClaim, authorization: str | None = Header(default
     return {"claimed": True}
 
 @diagnostic_router.post("/events")
-def anonymous_event(item: EventIn):
+def anonymous_event(item: EventIn, request: Request = None):
+    if request is not None and request.headers.get("origin") == "null":
+        allowed = {"hc_network_error", "hc_challenge_error", "hc_challenge_closed",
+                   "hc_challenge_expired", "hc_internal_error", "hc_invalid_data",
+                   "hc_rate_limited", "provider_unavailable", "script_load_failed",
+                   "render_failed", "dialog_unavailable", "challenge_timeout",
+                   "challenge_expired", "interactive_timeout", "unsupported_browser",
+                   "invalid_token", "token_too_long", "bridge_failure"}
+        if not (item.category == "powerbi_captcha" and item.status == "failed"
+                and re.fullmatch(r"pbi-captcha-[0-9a-f]{10,18}", item.correlation_id)
+                and item.sanitized_error in allowed
+                and item.payload == {"component": "hcaptcha", "stage": "captcha_challenge_failed",
+                                     "code": item.sanitized_error}):
+            raise HTTPException(422, "Invalid Power BI diagnostic.")
     fields = _event_fields(item)
     with SessionLocal.begin() as db:
         row = db.execute(text("SELECT session_id,organization_id,user_principal_id,expires_at,claim_token_hash FROM diagnostic_sessions WHERE session_id=:session FOR UPDATE"), {"session":item.session_id}).mappings().first()
