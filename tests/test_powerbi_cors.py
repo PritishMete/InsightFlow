@@ -41,7 +41,9 @@ def test_no_ambient_access_or_auth_bypass():
 
 def test_origin_guard_limits_real_writes_to_json_handoffs():
     origin = {"origin": "null"}
-    for path in (CREATE, CLAIM):
+    for path in (CREATE, CLAIM, "/v1/diagnostics/sessions", "/v1/diagnostics/events"):
+        assert client.options(path, headers=origin | {"access-control-request-method": "POST",
+            "access-control-request-headers": "content-type"}).headers[allow] == "*"
         # Downstream has no routes, so 404 confirms origin protection passed.
         assert client.post(path, headers=origin, json={}).status_code == 404
         for bad in ({"cookie": "a=b"}, {"authorization": "Bearer test"},
@@ -50,5 +52,5 @@ def test_origin_guard_limits_real_writes_to_json_handoffs():
             assert response.status_code == 403
             assert allow not in response.headers
     for path in ("/v1/excel-auth/handoff/complete", "/v1/excel-auth/handoff/cancel",
-                 "/v1/authz/me", "/other"):
+                 "/v1/authz/me", "/v1/diagnostics/sessions/claim", "/v1/admin/events", "/other"):
         assert client.post(path, headers=origin, json={}).status_code == 403

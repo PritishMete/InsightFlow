@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/backend_origin.dart';
+import '../auth/powerbi_mode.dart';
 
 /// Best-effort, privacy-filtered diagnostics delivery. Failures here never
 /// interrupt sign-in, data access, or a user's requested operation.
@@ -13,6 +14,7 @@ class InsightFlowDiagnosticTelemetry {
   static final String _apiOrigin = insightFlowBackendOrigin;
   static final http.Client _client = http.Client();
   static final List<Map<String, dynamic>> _pending = [];
+  static String? reportFailure;
   static String? _sessionId;
   static String? _claimSecret;
   static bool _claimed = false;
@@ -51,6 +53,15 @@ class InsightFlowDiagnosticTelemetry {
     // Only fixed labels, status codes and explicitly allowlisted metadata
     // should be passed here. Never pass response bodies, tokens, user content,
     // workbook data, cookies, or request headers.
+    if (powerBiReport) {
+      if (category != 'captcha' || status != 'failed' || component != 'hcaptcha' ||
+          stage != 'captcha_challenge_failed' || _currentSubject() != null ||
+          code == null || correlation == null) return;
+      reportFailure = '$correlation · $code';
+      category = 'powerbi_captcha';
+      metadata = const {};
+      operation = null;
+    }
     final event = <String, dynamic>{
       // In-memory routing only; this field is never included in the request.
       '_recordedSubject': _currentSubject(),
@@ -90,7 +101,8 @@ class InsightFlowDiagnosticTelemetry {
     _creatingSession = true;
     try {
       final response = await _client
-          .post(Uri.parse('$_apiOrigin/v1/diagnostics/sessions'))
+          .post(Uri.parse('$_apiOrigin/v1/diagnostics/sessions'),
+              headers: powerBiReport ? {'Content-Type': 'application/json'} : null)
           .timeout(const Duration(seconds: 8));
       if (response.statusCode < 200 || response.statusCode >= 300) return;
       final decoded = jsonDecode(response.body);
@@ -107,6 +119,7 @@ class InsightFlowDiagnosticTelemetry {
   }
 
   static Future<void> _tryClaim() async {
+    if (powerBiReport) return;
     if (_claimed || _sessionId == null || _claimSecret == null) return;
     if (!Supabase.instance.isInitialized) return;
     final session = Supabase.instance.client.auth.currentSession;
@@ -151,6 +164,7 @@ class InsightFlowDiagnosticTelemetry {
       _claimedSubject = null;
       _expiresAt = null;
     }
+    if (powerBiReport && _pending.isEmpty) return;
     await _ensureSession();
     if (_sessionId == null) return;
     await _tryClaim();

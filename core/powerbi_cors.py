@@ -4,13 +4,14 @@ from starlette.middleware.cors import CORSMiddleware
 
 CREATE = "/v1/excel-auth/handoff/create"
 CLAIM = "/v1/excel-auth/handoff/claim"
+REPORT_POSTS = {CREATE, CLAIM, "/v1/diagnostics/sessions", "/v1/diagnostics/events"}
 READS = {"/v1/authz/me", "/v1/authz/invitations/pending", "/v1/authz/management/overview"}
 
 
-def is_report_handoff(scope):
+def is_report_post(scope):
     # Never accept ambient authority. The normal route still validates
     # independent capabilities, transaction expiry and single-use claims.
-    if scope.get("method") != "POST" or scope.get("path") not in (CREATE, CLAIM):
+    if scope.get("method") != "POST" or scope.get("path") not in REPORT_POSTS:
         return False
     headers = Headers(scope=scope)
     return (headers.getlist("origin") == ["null"]
@@ -38,9 +39,9 @@ class PowerBICors:
                 requested = {h.strip().lower() for h in
                              headers.get("access-control-request-headers", "").split(",")}
                 # Claim is authenticated by the existing single-use capability in the body.
-                if path in (CREATE, CLAIM) and method == "POST":
+                if path in REPORT_POSTS and method == "POST":
                     allowed = ("content-type" in requested if preflight else
-                               is_report_handoff(scope))
+                               is_report_post(scope))
                 elif path in READS and method == "GET":
                     allowed = ("authorization" in requested if preflight else
                                headers.get("authorization", "").startswith("Bearer "))
