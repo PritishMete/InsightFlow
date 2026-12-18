@@ -54,3 +54,18 @@ def test_origin_guard_limits_real_writes_to_json_handoffs():
     for path in ("/v1/excel-auth/handoff/complete", "/v1/excel-auth/handoff/cancel",
                  "/v1/authz/me", "/v1/diagnostics/sessions/claim", "/v1/admin/events", "/other"):
         assert client.post(path, headers=origin, json={}).status_code == 403
+
+
+def test_management_startup_reads_require_explicit_bearer_and_never_enable_writes():
+    base = "/v1/authz/management"
+    headers = {"origin": "null", "authorization": "Bearer fixture"}
+    for suffix in ("", "/overview", "/locations", "/sections", "/people",
+                   "/assignments", "/data-access/catalog"):
+        path = base + suffix
+        assert client.get(path, headers=headers).headers[allow] == "*"
+        assert allow not in client.post(path, headers=headers).headers
+        assert allow not in client.options(path, headers={
+            "origin": "null", "access-control-request-method": "POST",
+            "access-control-request-headers": "authorization,content-type",
+        }).headers
+    assert allow not in client.get(base + "/assignments/123/profile", headers=headers).headers
