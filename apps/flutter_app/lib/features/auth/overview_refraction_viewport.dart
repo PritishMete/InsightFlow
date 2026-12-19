@@ -207,6 +207,7 @@ class _OverviewLensPainter extends CustomPainter {
       ..setFloat(7, 25)
       ..setFloat(8, 1.32)
       ..setFloat(9, image.width / sourceSize.width)
+      ..setFloat(10, image.height / sourceSize.height)
       ..setImageSampler(0, image);
     canvas.drawRRect(
       RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)),
