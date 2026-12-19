@@ -65,6 +65,12 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
       if (object is! RenderRepaintBoundary) return;
       try {
         final image = await object.toImage(pixelRatio: 1.5);
+        final pixels = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+        if (pixels != null) {
+          final samples = <int>[285, 288, 291, 357, 360, 363, 429, 432, 435, 501, 504, 507]
+              .map((y) => '$y:${pixels.getUint8((y * image.width + 150) * 4)}').join(',');
+          debugPrint('[lens-capture] size=${image.width}x${image.height} logical=$size ratio=${image.width / size.width} red=$samples');
+        }
         if (!mounted || _captureSize != size) {
           image.dispose();
           return;
