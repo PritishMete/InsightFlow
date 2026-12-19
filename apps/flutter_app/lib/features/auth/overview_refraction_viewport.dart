@@ -217,8 +217,8 @@ class _OverviewLensPainter extends CustomPainter {
       ..setFloat(4, origin.dx)
       ..setFloat(5, origin.dy)
       ..setFloat(6, radius)
-      ..setFloat(7, 25)
-      ..setFloat(8, 1.32)
+      ..setFloat(7, 22)
+      ..setFloat(8, 1.23)
       ..setFloat(9, image.width / sourceSize.width)
       ..setFloat(10, image.height / sourceSize.height)
       ..setImageSampler(0, image);
