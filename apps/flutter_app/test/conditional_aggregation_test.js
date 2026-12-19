@@ -26,6 +26,11 @@ async function run() {
   assert.strictEqual(avg.operation.rows[0]['Average Amount'], 10);
   assert.strictEqual((await execute(sales, 'Total Amount by Area for Unknown orders only')).success, false);
   assert.strictEqual((await execute(sales, 'Total Amount by Area where Amount > 10')).operation.rows.length, 2);
+  const mixed = await execute(sales, 'Total Amount by Area where Area = A OR Area = B AND Amount > 10');
+  assert.deepStrictEqual(mixed.operation.rows, [
+    {Area:'B', 'Total Amount':50},
+    {Area:'A', 'Total Amount':20},
+  ]);
   const inventory = [['Site','Quantity','Cost'], ['A',3,7], ['A',2,9], ['B',2,4]];
   const value = await execute(inventory, 'Calculate total value by Site as the sum of Quantity times Cost');
   assert.strictEqual(value.operation.rows[0][value.operation.columns[1]], 39);
