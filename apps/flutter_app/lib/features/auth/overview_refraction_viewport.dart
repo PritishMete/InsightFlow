@@ -128,6 +128,8 @@ class _OverviewRefractionViewportState extends State<OverviewRefractionViewport>
     if (_failureKey != key) {
       _failureKey = key;
       _captureFailures = 0;
+    } else if (_captureFailures >= 3) {
+      return;
     }
     _retryTimer?.cancel();
     _requestedSize = size;
@@ -143,10 +145,13 @@ class _OverviewRefractionViewportState extends State<OverviewRefractionViewport>
       }
       try {
         final image = await boundary.toImage(pixelRatio: pixelRatio);
+        if (!mounted || generation != _captureGeneration) {
+          image.dispose();
+          return;
+        }
         final currentPixelRatio =
             MediaQuery.devicePixelRatioOf(context).clamp(1.0, 2.0).toDouble();
-        if (!mounted || generation != _captureGeneration ||
-            boundary.size != size || currentPixelRatio != pixelRatio ||
+        if (boundary.size != size || currentPixelRatio != pixelRatio ||
             widget.backgroundRevision != revision) {
           image.dispose();
           if (generation == _captureGeneration) {
