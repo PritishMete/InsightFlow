@@ -159,6 +159,7 @@ class _OverviewRefractionViewportState extends State<OverviewRefractionViewport>
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(widget.radius),
                 child: CustomPaint(
+                  key: ValueKey(_image),
                   painter: _OverviewLensPainter(
                     program: _program!,
                     image: _image!,
