@@ -30,7 +30,6 @@ vec4 bilinearBackdrop(vec2 pixel) {
 
 void main() {
   vec2 p = FlutterFragCoord().xy;
-  if (uOrigin.y < 200.0) { fragColor = texture(uBackdrop, p / uSize); return; }
   vec2 centered = p - uSize * 0.5;
   vec2 halfSize = uSize * 0.5;
   float distanceToEdge = roundedBox(centered, halfSize, uRadius);
@@ -49,6 +48,7 @@ void main() {
   vec2 uv = clamp(pixel / uBackdropSize,
     vec2(0.5) / uBackdropSize,
     vec2(1.0) - vec2(0.5) / uBackdropSize);
+  if (uOrigin.y < 200.0) { fragColor = vec4(uv, 0.0, 1.0); return; }
   vec4 sampleColor = bilinearBackdrop(uv * uBackdropSize);
   float highlight = pow(max(dot(normal, normalize(vec2(-0.7, -0.7))), 0.0), 7.0) * rim * 0.19;
   vec3 lit = mix(sampleColor.rgb, vec3(0.65, 0.82, 0.93), 0.13);
