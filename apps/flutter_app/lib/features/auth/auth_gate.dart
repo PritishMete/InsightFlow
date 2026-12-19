@@ -16,6 +16,7 @@ import '../../core/interop/office_host.dart';
 import '../../core/navigation/refresh_navigation.dart';
 import '../../core/interop/excel_auth_bridge.dart';
 import 'management_shell.dart';
+import 'preview_workspace.dart';
 import 'managed_dataset_access_workspace.dart';
 import '../dashboard/data_screen.dart';
 import 'figma_auth_widgets.dart';
@@ -70,6 +71,12 @@ class _AuthGateState extends State<AuthGate> {
 
   @override
   Widget build(BuildContext context) {
+    // GitHub Pages hosts a read-only UI test build. Never grant a session or
+    // call protected workspace APIs from this unauthenticated preview.
+    if (kIsWeb && Uri.base.host == 'pritishmete.github.io' &&
+        (Uri.base.path == '/InsightFlow/' || Uri.base.path == '/InsightFlow')) {
+      return const PreviewWorkspace();
+    }
     final redirectError = _redirectErrorDismissed ? null : _redirectErrorMessage();
     if (redirectError != null) {
       return _SupabaseRedirectErrorScreen(
