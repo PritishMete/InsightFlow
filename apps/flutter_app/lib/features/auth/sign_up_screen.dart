@@ -83,7 +83,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return AuthGlassScaffold(
+    return AuthGlassScaffold(advancedMaterial: true, animateCardMorph: true,
       title: 'Create account',
       subtitle: 'Set up your InsightFlow workspace access.',
       children: [
