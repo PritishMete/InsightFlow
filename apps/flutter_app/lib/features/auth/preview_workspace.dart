@@ -33,6 +33,7 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
   final GlobalKey _heroKey = GlobalKey();
   final ScrollController _scroll = ScrollController();
   ui.Image? _backdropImage;
+  ui.FragmentProgram? _glassProgram;
   Size? _captureSize;
   Offset _heroOrigin = Offset.zero;
 
@@ -40,6 +41,9 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
   void initState() {
     super.initState();
     _scroll.addListener(_syncHeroPosition);
+    ui.FragmentProgram.fromAsset('shaders/overview_refraction.frag').then((program) {
+      if (mounted) setState(() => _glassProgram = program);
+    });
   }
 
   void _syncHeroPosition() {
@@ -187,7 +191,7 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
           ),
           const SizedBox(height: 28),
           if (_selected == 0) ...[
-            _OverviewHero(key: _heroKey, backdrop: _backdropImage, backdropSize: _captureSize, origin: _heroOrigin),
+            _OverviewHero(key: _heroKey, backdrop: _backdropImage, backdropSize: _captureSize, origin: _heroOrigin, program: _glassProgram),
             const SizedBox(height: 24),
             Wrap(spacing: 16, runSpacing: 16, children: const [
               _PreviewCard(title: 'Datasets', value: '—', icon: Icons.table_chart_outlined),
@@ -227,31 +231,24 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
 }
 
 class _OverviewHero extends StatelessWidget {
-  const _OverviewHero({super.key, required this.backdrop, required this.backdropSize, required this.origin});
+  const _OverviewHero({super.key, required this.backdrop, required this.backdropSize, required this.origin, required this.program});
 
   final ui.Image? backdrop;
   final Size? backdropSize;
   final Offset origin;
-  static final Future<ui.FragmentProgram> _program =
-      ui.FragmentProgram.fromAsset('shaders/overview_refraction.frag');
+  final ui.FragmentProgram? program;
 
   @override
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(28),
     child: Stack(children: [
-      if (backdrop != null && backdropSize != null)
-        Positioned.fill(child: FutureBuilder<ui.FragmentProgram>(
-          future: _program,
-          builder: (context, snapshot) {
-            if (!snapshot.hasData) return const SizedBox.expand();
-            return CustomPaint(
-              painter: _OverviewRefractionPainter(
-                program: snapshot.data!, image: backdrop!,
-                sourceSize: backdropSize!, origin: origin,
-              ),
-              child: const SizedBox.expand(),
-            );
-          },
+      if (backdrop != null && backdropSize != null && program != null)
+        Positioned.fill(child: CustomPaint(
+          painter: _OverviewRefractionPainter(
+            program: program!, image: backdrop!,
+            sourceSize: backdropSize!, origin: origin,
+          ),
+          child: const SizedBox.expand(),
         )),
       Container(
         width: double.infinity,
