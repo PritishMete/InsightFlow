@@ -5,7 +5,7 @@ import 'package:test/test.dart';
 String source(String path) => File(path).readAsStringSync();
 
 void main() {
-  test('onboarding and sign-up share the split-screen viewport layout', () {
+  test('onboarding retains its split-screen viewport layout', () {
     final scaffold = source('lib/features/auth/figma_auth_widgets.dart');
     expect(scaffold, contains('auth-right-panel-scroll'));
     expect(scaffold, contains('auth-compact-scroll'));
