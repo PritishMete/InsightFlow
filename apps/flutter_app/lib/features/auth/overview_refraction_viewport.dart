@@ -254,16 +254,37 @@ class _OverviewBackdropPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final grid = Paint()
-      ..color = const Color(0xFF8CA6C8).withValues(alpha: 0.20)
-      ..strokeWidth = 1;
-    const step = 48.0;
-    for (double x = 0; x <= size.width; x += step) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
-    }
-    for (double y = 0; y <= size.height; y += step) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
-    }
+    if (size.isEmpty) return;
+    final bounds = Offset.zero & size;
+    // Broad, non-repeating light fields give the lens real background pixels
+    // to refract without the grid seams or concentric rings of the preview.
+    canvas.drawRect(
+      bounds,
+      Paint()..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0x151C354A), Color(0x001C354A), Color(0x11272F4B)],
+        stops: [0, 0.55, 1],
+      ).createShader(bounds),
+    );
+    canvas.drawRect(
+      bounds,
+      Paint()..shader = const RadialGradient(
+        center: Alignment(-0.45, -0.55),
+        radius: 0.9,
+        colors: [Color(0x1E559CB1), Color(0x0C326479), Color(0x00326479)],
+        stops: [0, 0.48, 1],
+      ).createShader(bounds),
+    );
+    canvas.drawRect(
+      bounds,
+      Paint()..shader = const RadialGradient(
+        center: Alignment(0.75, 0.3),
+        radius: 1.05,
+        colors: [Color(0x1848728E), Color(0x083B5C71), Color(0x003B5C71)],
+        stops: [0, 0.5, 1],
+      ).createShader(bounds),
+    );
   }
 
   @override
