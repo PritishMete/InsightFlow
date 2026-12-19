@@ -179,13 +179,16 @@ class _OverviewHero extends StatelessWidget {
           borderRadius: BorderRadius.circular(28),
           boxShadow: const [BoxShadow(color: Color(0x3048BBD2), blurRadius: 36, offset: Offset(0, 16))],
         ),
-        child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        child: Stack(children: [
+          const Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _LensGridPainter()))),
+          const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('WORKSPACE OVERVIEW', style: TextStyle(color: Color(0xFF9CEAD4), fontSize: 12, letterSpacing: 1.5, fontWeight: FontWeight.w700)),
           SizedBox(height: 20),
           Text('Find the signal.', style: TextStyle(color: Colors.white, fontSize: 32, height: 1.18, fontWeight: FontWeight.w700)),
           Text('Move forward.', style: TextStyle(color: Colors.white, fontSize: 32, height: 1.18, fontWeight: FontWeight.w700)),
           SizedBox(height: 16),
           Text('A clearer view of your data starts here.', style: TextStyle(color: Color(0xFFE0EAF4), fontSize: 16, height: 1.5)),
+        ]),
         ]),
       ),
     ),
@@ -239,6 +242,30 @@ class _OverviewPatternPainter extends CustomPainter {
     final center = Offset(size.width * 0.76, size.height * 0.48);
     for (var radius = 90.0; radius <= 450; radius += 56) {
       canvas.drawCircle(center, radius, rings);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+class _LensGridPainter extends CustomPainter {
+  const _LensGridPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final line = Paint()
+      ..color = const Color(0xFF9EDFE0).withValues(alpha: 0.38)
+      ..strokeWidth = 1
+      ..style = PaintingStyle.stroke;
+    for (double x = -48; x < size.width + 48; x += 48) {
+      final path = Path()..moveTo(x, 0);
+      path.cubicTo(x - 16, size.height * .30, x + 16, size.height * .70, x, size.height);
+      canvas.drawPath(path, line);
+    }
+    for (double y = -48; y < size.height + 48; y += 48) {
+      final path = Path()..moveTo(0, y);
+      path.cubicTo(size.width * .30, y + 14, size.width * .70, y - 14, size.width, y);
+      canvas.drawPath(path, line);
     }
   }
 
