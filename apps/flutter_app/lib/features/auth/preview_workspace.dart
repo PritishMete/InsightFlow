@@ -164,7 +164,12 @@ class _OverviewHero extends StatelessWidget {
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(28),
     child: BackdropFilter(
-      filter: ImageFilter.matrix(Float64List.fromList(const [`n        1.045, 0, 0, 0,`n        0, 1.045, 0, 0,`n        0, 0, 1, 0,`n        -12, -12, 0, 1,`n      ]), filterQuality: FilterQuality.high),
+      filter: ImageFilter.matrix(Float64List.fromList(const [
+        1.045, 0, 0, 0,
+        0, 1.045, 0, 0,
+        0, 0, 1, 0,
+        -12, -12, 0, 1,
+      ]), filterQuality: FilterQuality.high),
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.all(32),
