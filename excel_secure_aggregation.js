@@ -66,10 +66,10 @@
       query = query.slice(0, suffix.index);
       const clause = suffix[2].replace(/\s+only$/i, '').trim();
       if (clause.length > 512 || clause.split(/\s+/).length > 32) return fail('Please shorten the filter.');
-      const any = /\s+or\s+/i.test(clause);
-      if (any && /\s+and\s+/i.test(clause)) return fail('Please separate mixed AND and OR conditions.');
-      const predicates = [];
-      for (const part of clause.split(/\s+(?:and|or)\s+/i)) {
+      const predicateGroups = [];
+      for (const groupClause of clause.split(/\s+or\s+/i)) {
+        const predicates = [];
+      for (const part of groupClause.split(/\s+and\s+/i)) {
         const condition = part.match(/^(.+?)\s*(>=|<=|!=|=|>|<|\bis\b|\bequals?\b|\babove\b|\bbelow\b)\s*(.+)$/i);
         if (condition) {
           const index = column(condition[1]);
@@ -111,7 +111,9 @@
           predicates.push(match);
         }
       }
-      rows = rows.filter(row => any ? predicates.some(test => test(row)) : predicates.every(test => test(row)));
+        predicateGroups.push(predicates);
+      }
+      rows = rows.filter(row => predicateGroups.some(group => group.every(test => test(row))));
       if (!rows.length) return fail('No rows matched the requested filters.');
     }
     const product = query.match(formula);
