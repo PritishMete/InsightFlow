@@ -29,9 +29,11 @@ void main() {
   );
   float gradientLength = length(edgeGradient);
   vec2 normal = edgeGradient / max(gradientLength, 0.0001);
-  float rim = smoothstep(-uThickness, -2.0, distanceToEdge);
-  float convex = rim * rim * (3.0 - 2.0 * rim);
-  float displacement = clamp((uRefractiveIndex - 1.0) * uThickness * 0.85 * convex, 0.0, 12.0);
+  float edge = smoothstep(-uThickness, -1.0, distanceToEdge);
+  float convex = edge * edge * (3.0 - 2.0 * edge);
+  // A shallow lens keeps broad color fields stable while bending pixels near
+  // the rounded perimeter. The centre has no displacement.
+  float displacement = clamp((uRefractiveIndex - 1.0) * uThickness * 0.5 * convex, 0.0, 3.5);
   vec2 rawUv = (uOrigin + p) * uCaptureScale / uBackdropSize;
   vec2 offsetUv = normal * displacement * uCaptureScale / uBackdropSize;
   vec2 displacedUv = rawUv - offsetUv;
@@ -48,7 +50,9 @@ void main() {
     vec2(0.5) / uBackdropSize,
     vec2(1.0) - vec2(0.5) / uBackdropSize);
   vec4 sampleColor = texture(uBackdrop, uv);
-  float highlight = pow(max(dot(normal, normalize(vec2(-0.7, -0.7))), 0.0), 7.0) * rim * 0.19;
-  vec3 lit = mix(sampleColor.rgb, vec3(0.65, 0.82, 0.93), 0.13);
-  fragColor = vec4(lit + vec3(highlight), 1.0);
+  float surroundings = dot(sampleColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+  float fresnel = pow(edge, 3.0) * (0.035 + 0.025 * surroundings);
+  float reflection = pow(max(dot(normal, normalize(vec2(-0.6, -0.8))), 0.0), 3.0) * fresnel;
+  vec3 lit = mix(sampleColor.rgb, vec3(0.72, 0.82, 0.89), 0.055);
+  fragColor = vec4(lit + vec3(reflection), 1.0);
 }
