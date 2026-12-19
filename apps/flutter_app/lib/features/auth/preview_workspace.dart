@@ -224,8 +224,8 @@ class _OverviewPatternPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final grid = Paint()
-      ..color = const Color(0xFFFFFFFF).withValues(alpha: 0.90)
-      ..strokeWidth = 2;
+      ..color = const Color(0xFF8CA6C8).withValues(alpha: 0.18)
+      ..strokeWidth = 1;
     const step = 48.0;
     for (double x = 0; x <= size.width; x += step) {
       canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
