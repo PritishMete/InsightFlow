@@ -1,9 +1,10 @@
-import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+
+import 'overview_capture_lifecycle.dart';
 
 /// Captures a Flutter-painted backdrop and paints the optical lens in viewport
 /// coordinates. The foreground may scroll; its [anchorKey] marks the panel.
@@ -32,23 +33,21 @@ class OverviewRefractionViewport extends StatefulWidget {
 class _OverviewRefractionViewportState extends State<OverviewRefractionViewport> {
   final GlobalKey _backgroundKey = GlobalKey();
   final ValueNotifier<Rect?> _panelRect = ValueNotifier(null);
-  ui.Image? _image;
+  late final OverviewCaptureLifecycle<ui.Image> _captures;
   ui.FragmentProgram? _program;
-  Size? _capturedSize;
-  double? _capturedPixelRatio;
-  int? _capturedRevision;
-  Size? _requestedSize;
-  double? _requestedPixelRatio;
-  int? _requestedRevision;
-  (Size, double, int)? _failureKey;
-  Timer? _retryTimer;
-  int _captureFailures = 0;
-  int _captureGeneration = 0;
   bool _syncQueued = false;
+  bool _disposing = false;
 
   @override
   void initState() {
     super.initState();
+    _captures = OverviewCaptureLifecycle<ui.Image>(
+      capture: _captureBackdrop,
+      release: _releaseImage,
+      changed: () {
+        if (mounted && !_disposing) setState(() {});
+      },
+    );
     if (kIsWeb) {
       ui.FragmentProgram.fromAsset('shaders/overview_refraction.frag').then((program) {
         if (mounted) setState(() => _program = program);
@@ -58,26 +57,38 @@ class _OverviewRefractionViewportState extends State<OverviewRefractionViewport>
     }
   }
 
+  Future<ui.Image> _captureBackdrop(OverviewCaptureKey key) async {
+    final boundary = _backgroundKey.currentContext?.findRenderObject();
+    if (boundary is! RenderRepaintBoundary || !boundary.hasSize ||
+        boundary.size != key.size) {
+      throw StateError('Backdrop boundary is not ready for capture');
+    }
+    final image = await boundary.toImage(pixelRatio: key.pixelRatio);
+    if (!mounted || !widget.enabled ||
+        boundary.size != key.size ||
+        MediaQuery.devicePixelRatioOf(context).clamp(1.0, 2.0).toDouble() !=
+            key.pixelRatio ||
+        widget.backgroundRevision != key.revision) {
+      image.dispose();
+      throw StateError('Backdrop capture became outdated');
+    }
+    return image;
+  }
+
+  void _releaseImage(ui.Image image) {
+    if (_disposing) {
+      image.dispose();
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) => image.dispose());
+    }
+  }
+
   @override
   void didUpdateWidget(covariant OverviewRefractionViewport oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.backgroundRevision != widget.backgroundRevision ||
         oldWidget.enabled != widget.enabled) {
-      _capturedSize = null;
-      _capturedPixelRatio = null;
-      _capturedRevision = null;
-      _requestedSize = null;
-      _requestedPixelRatio = null;
-      _requestedRevision = null;
-      _retryTimer?.cancel();
-      _failureKey = null;
-      _captureFailures = 0;
-      _captureGeneration++;
-      if (!widget.enabled) {
-        final old = _image;
-        _image = null;
-        WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
-      }
+      _captures.invalidate();
     }
     _queueSync();
   }
@@ -100,98 +111,19 @@ class _OverviewRefractionViewportState extends State<OverviewRefractionViewport>
     });
   }
 
-  void _retryCapture(Size size, double pixelRatio, int revision) {
-    _requestedSize = null;
-    _requestedPixelRatio = null;
-    _requestedRevision = null;
-    if (!mounted || !widget.enabled || revision != widget.backgroundRevision ||
-        _captureFailures >= 3) return;
-    _captureFailures++;
-    _retryTimer?.cancel();
-    final delay = Duration(milliseconds: 250 * (1 << (_captureFailures - 1)));
-    _retryTimer = Timer(delay, () {
-      if (mounted && widget.enabled && revision == widget.backgroundRevision) {
-        _scheduleCapture(size, pixelRatio);
-      }
-    });
-  }
-
-  void _scheduleCapture(Size size, double pixelRatio) {
-    if (!kIsWeb || !widget.enabled || size.isEmpty ||
-        !size.width.isFinite || !size.height.isFinite) return;
-    final revision = widget.backgroundRevision;
-    if (_capturedSize == size && _capturedPixelRatio == pixelRatio &&
-        _capturedRevision == revision) return;
-    if (_requestedSize == size && _requestedPixelRatio == pixelRatio &&
-        _requestedRevision == revision) return;
-    final key = (size, pixelRatio, revision);
-    if (_failureKey != key) {
-      _failureKey = key;
-      _captureFailures = 0;
-    } else if (_captureFailures >= 3) {
-      return;
-    }
-    _retryTimer?.cancel();
-    _requestedSize = size;
-    _requestedPixelRatio = pixelRatio;
-    _requestedRevision = revision;
-    final generation = ++_captureGeneration;
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted || generation != _captureGeneration) return;
-      final boundary = _backgroundKey.currentContext?.findRenderObject();
-      if (boundary is! RenderRepaintBoundary || !boundary.hasSize) {
-        _retryCapture(size, pixelRatio, revision);
-        return;
-      }
-      try {
-        final image = await boundary.toImage(pixelRatio: pixelRatio);
-        if (!mounted || generation != _captureGeneration) {
-          image.dispose();
-          return;
-        }
-        final currentPixelRatio =
-            MediaQuery.devicePixelRatioOf(context).clamp(1.0, 2.0).toDouble();
-        if (boundary.size != size || currentPixelRatio != pixelRatio ||
-            widget.backgroundRevision != revision) {
-          image.dispose();
-          if (generation == _captureGeneration) {
-            _requestedSize = null;
-            _requestedPixelRatio = null;
-            _requestedRevision = null;
-            _scheduleCapture(boundary.size, currentPixelRatio);
-          }
-          return;
-        }
-        final old = _image;
-        _retryTimer?.cancel();
-        _captureFailures = 0;
-        setState(() {
-          _image = image;
-          _capturedSize = size;
-          _capturedPixelRatio = pixelRatio;
-          _capturedRevision = revision;
-          _requestedSize = null;
-          _requestedPixelRatio = null;
-          _requestedRevision = null;
-        });
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          old?.dispose();
-          _queueSync();
-        });
-      } catch (error) {
-        if (!mounted || generation != _captureGeneration) return;
-        debugPrint('Overview backdrop capture unavailable: ${error.runtimeType}');
-        _retryCapture(size, pixelRatio, revision);
-      }
+  void _scheduleCapture(OverviewCaptureKey key) {
+    if (!kIsWeb || !widget.enabled || key.size.isEmpty ||
+        !key.size.width.isFinite || !key.size.height.isFinite) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.enabled) _captures.request(key);
     });
   }
 
   @override
   void dispose() {
-    _captureGeneration++;
-    _retryTimer?.cancel();
+    _disposing = true;
+    _captures.dispose();
     _panelRect.dispose();
-    _image?.dispose();
     super.dispose();
   }
 
@@ -207,7 +139,9 @@ class _OverviewRefractionViewportState extends State<OverviewRefractionViewport>
     final pixelRatio =
         MediaQuery.devicePixelRatioOf(context).clamp(1.0, 2.0).toDouble();
     return LayoutBuilder(builder: (context, constraints) {
-      _scheduleCapture(constraints.biggest, pixelRatio);
+      final key = OverviewCaptureKey(
+          constraints.biggest, pixelRatio, widget.backgroundRevision);
+      _scheduleCapture(key);
       _queueSync();
       return ClipRect(child: Stack(children: [
         const SizedBox.expand(),
@@ -218,10 +152,8 @@ class _OverviewRefractionViewportState extends State<OverviewRefractionViewport>
         ValueListenableBuilder<Rect?>(
           valueListenable: _panelRect,
           builder: (context, rect, _) {
-            if (rect == null || _image == null || _program == null ||
-                _capturedSize != constraints.biggest ||
-                _capturedPixelRatio != pixelRatio ||
-                _capturedRevision != widget.backgroundRevision ||
+            final image = _captures.imageFor(key);
+            if (rect == null || image == null || _program == null ||
                 rect.isEmpty || !rect.overlaps(Offset.zero & constraints.biggest)) {
               return const SizedBox.shrink();
             }
@@ -230,11 +162,11 @@ class _OverviewRefractionViewportState extends State<OverviewRefractionViewport>
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(widget.radius),
                 child: CustomPaint(
-                  key: ValueKey(_image),
+                  key: ValueKey(image),
                   painter: _OverviewLensPainter(
                     program: _program!,
-                    image: _image!,
-                    sourceSize: _capturedSize!,
+                    image: image,
+                    sourceSize: key.size,
                     origin: rect.topLeft,
                     radius: widget.radius,
                   ),
