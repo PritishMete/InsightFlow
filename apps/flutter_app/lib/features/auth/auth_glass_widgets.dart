@@ -23,6 +23,7 @@ class AuthGlassScaffold extends StatelessWidget {
     this.fitViewport = false,
     this.animateCardMorph = false,
     this.cardTransitioning = false,
+    this.advancedMaterial = false,
   });
 
   final String title;
@@ -39,6 +40,7 @@ class AuthGlassScaffold extends StatelessWidget {
 
   /// Whether the entire auth card is in the translucent transition phase.
   final bool cardTransitioning;
+  final bool advancedMaterial;
 
   @override
   Widget build(BuildContext context) {
@@ -191,6 +193,7 @@ class AuthGlassScaffold extends StatelessWidget {
                                 fit: StackFit.passthrough,
                                 children: [
                                     cardContents,
+                                    if (advancedMaterial) const Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _AuthLightPainter()))),
                                     Positioned.fill(
                                       child: IgnorePointer(
                                         child: AnimatedContainer(
@@ -603,3 +606,38 @@ class AuthGlassMessage extends StatelessWidget {
 }
 
 /// Animated dark liquid background from the LiquidGlassUi auth experience.
+
+/// Auth-only reflected rim and soft directional light. The background remains
+/// visible through the existing LiquidGlassScope material beneath this layer.
+class _AuthLightPainter extends CustomPainter {
+  const _AuthLightPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bounds = Offset.zero & size;
+    final glow = Paint()
+      ..shader = RadialGradient(
+        center: const Alignment(-.85, -.95),
+        radius: 1.2,
+        colors: [Colors.white.withValues(alpha: .12), Colors.transparent],
+      ).createShader(bounds);
+    canvas.drawRRect(RRect.fromRectAndRadius(bounds.deflate(1), const Radius.circular(27)), glow);
+
+    final rim = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Colors.white.withValues(alpha: .42),
+          Colors.white.withValues(alpha: .07),
+          const Color(0xFF78DEAF).withValues(alpha: .23),
+        ],
+      ).createShader(bounds);
+    canvas.drawRRect(RRect.fromRectAndRadius(bounds.deflate(1), const Radius.circular(27)), rim);
+  }
+
+  @override
+  bool shouldRepaint(covariant _AuthLightPainter oldDelegate) => false;
+}

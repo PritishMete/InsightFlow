@@ -5,7 +5,7 @@ import 'package:test/test.dart';
 String source(String path) => File(path).readAsStringSync();
 
 void main() {
-  test('onboarding and sign-up share the split-screen viewport layout', () {
+  test('onboarding retains its split-screen viewport layout', () {
     final scaffold = source('lib/features/auth/figma_auth_widgets.dart');
     expect(scaffold, contains('auth-right-panel-scroll'));
     expect(scaffold, contains('auth-compact-scroll'));
@@ -15,12 +15,12 @@ void main() {
       'lib/features/auth/company_registration_screen.dart',
       'lib/features/auth/employee_profile_onboarding_screen.dart',
       'lib/features/auth/organization_onboarding_screen.dart',
-      'lib/features/auth/sign_up_screen.dart',
       'lib/features/auth/employee_invitation_password_setup_screen.dart',
     ]) {
       expect(source(path), contains('FigmaAuthFormScaffold('), reason: path);
       expect(source(path), isNot(contains('AuthGlassScaffold(')), reason: path);
     }
+    expect(source('lib/features/auth/sign_up_screen.dart'), contains('AuthGlassScaffold('));
   });
 
   test('profile selectors support keyboard navigation and searchable selection', () {

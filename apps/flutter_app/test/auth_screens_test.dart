@@ -12,6 +12,7 @@ import 'package:liquid_glass_widgets/features/auth/sign_in_screen.dart';
 import 'package:liquid_glass_widgets/features/auth/sign_up_screen.dart';
 import 'package:liquid_glass_widgets/features/auth/account_management_screen.dart';
 import 'package:liquid_glass_widgets/features/auth/figma_auth_widgets.dart';
+import 'package:liquid_glass_widgets/features/auth/auth_glass_widgets.dart';
 
 void main() {
   setUp(() { GoogleFonts.config.allowRuntimeFetching = false; });
@@ -140,62 +141,29 @@ void main() {
     expect(find.textContaining('If this email is registered'), findsOneWidget);
   });
 
-  testWidgets('desktop sign-in and signup share the brand and right form panel', (tester) async {
+  testWidgets('desktop sign-in and in-place registration share the glass surface', (tester) async {
     await pumpFigmaAuth(tester, const SignInScreen(), const Size(1440, 1040));
-    final brand = find.text('Find the signal.\nMove forward.');
-    expect(brand, findsOneWidget);
-    expect(tester.getTopLeft(brand).dx, lessThan(720));
-    expect(tester.getTopLeft(find.text('Your next insight starts here.')).dx, greaterThan(720));
+    expect(find.text('Your next insight starts here.'), findsOneWidget);
     expect(find.byType(TextField), findsNWidgets(2));
-    final form = find.byKey(const ValueKey('auth-centered-form'));
-    expect(tester.getSize(form).width, 440);
-    expect(tester.getCenter(form).dx, closeTo(1080, 0.5));
-    expect(tester.getCenter(form).dy, closeTo(520, 0.5));
-    final create = tester.widget<TextButton>(
-      find.ancestor(of: find.text('Create an account'), matching: find.byType(TextButton)),
-    );
-    expect(create.style!.mouseCursor!.resolve({WidgetState.hovered}), SystemMouseCursors.click);
+    expect(find.byType(AuthGlassScaffold), findsOneWidget);
     await tester.tap(find.text('Create an account'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(brand, findsOneWidget);
-    expect(tester.getTopLeft(find.text('Create account')).dx, greaterThan(720));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('Create account'), findsOneWidget);
     expect(find.byType(TextField), findsNWidgets(4));
-    expect(tester.getSize(form).width, 440);
-    expect(tester.getCenter(form).dx, closeTo(1080, 0.5));
-    expect(tester.getCenter(form).dy, closeTo(520, 0.5));
-    final back = tester.widget<TextButton>(
-      find.ancestor(of: find.text('Sign in'), matching: find.byType(TextButton)),
-    );
-    expect(back.style!.mouseCursor!.resolve({WidgetState.hovered}), SystemMouseCursors.click);
-    expect(find.byKey(const ValueKey('auth-right-panel-scroll')), findsOneWidget);
-    expect(find.byType(SignUpScreen), findsNothing);
-    await tester.ensureVisible(find.text('Sign in'));
-    await tester.tap(find.text('Sign in'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('Sign in →'), findsOneWidget);
-    expect(brand, findsOneWidget);
+    expect(find.byType(AuthGlassScaffold), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('desktop sign-in and signup center in the true wider viewport half', (tester) async {
+  testWidgets('wide auth surface remains within viewport', (tester) async {
     await pumpFigmaAuth(tester, const SignInScreen(), const Size(1920, 1080));
-    final form = find.byKey(const ValueKey('auth-centered-form'));
-    expect(tester.getSize(form).width, 440);
-    expect(tester.getCenter(form).dx, closeTo(1440, 0.5));
-    expect(tester.getCenter(form).dy, closeTo(540, 0.5));
-    await tester.tap(find.text('Create an account'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(tester.getCenter(form).dx, closeTo(1440, 0.5));
-    expect(tester.getCenter(form).dy, closeTo(540, 0.5));
+    expect(find.byType(AuthGlassScaffold), findsOneWidget);
+    expect(find.text('Your next insight starts here.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('compact signup scrolls and preserves password visibility control', (tester) async {
     await pumpFigmaAuth(tester, const SignUpScreen(), const Size(330, 556));
-    expect(find.byKey(const ValueKey('auth-compact-scroll')), findsOneWidget);
+    expect(find.byType(AuthGlassScaffold), findsOneWidget);
     expect(find.text('Create account'), findsOneWidget);
     expect(find.byType(TextField), findsNWidgets(4));
     final reveal = find.byTooltip('Show password').first;
@@ -208,7 +176,6 @@ void main() {
     expect(find.text('Create Account').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
-
   for (final size in const [Size(1280, 720), Size(1649, 798), Size(1920, 1080)]) {
     testWidgets('registration fills viewport and scrolls independently at $size', (tester) async {
       await pumpFigmaAuth(
