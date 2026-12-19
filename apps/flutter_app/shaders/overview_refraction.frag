@@ -29,7 +29,6 @@ vec4 bilinearBackdrop(vec2 pixel) {
 }
 
 void main() {
-  if (uOrigin.y < 200.0) { fragColor = vec4(1.0, 0.0, 1.0, 1.0); return; }
   vec2 p = FlutterFragCoord().xy;
   vec2 centered = p - uSize * 0.5;
   vec2 halfSize = uSize * 0.5;
@@ -44,7 +43,8 @@ void main() {
   float rim = smoothstep(-uThickness, -2.0, distanceToEdge);
   float convex = rim * rim * (3.0 - 2.0 * rim);
   float displacement = (uRefractiveIndex - 1.0) * uThickness * 0.85 * convex;
-  vec2 pixel = (uOrigin + p - normal * displacement) * uCaptureScale;
+  vec2 sourceOrigin = uOrigin.y < 200.0 ? vec2(uOrigin.x, 298.0) : uOrigin;
+  vec2 pixel = (sourceOrigin + p - normal * displacement) * uCaptureScale;
   vec2 uv = clamp(pixel / uBackdropSize,
     vec2(0.5) / uBackdropSize,
     vec2(1.0) - vec2(0.5) / uBackdropSize);
