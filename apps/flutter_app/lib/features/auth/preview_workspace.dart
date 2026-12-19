@@ -118,7 +118,7 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
               child: IgnorePointer(child: ColoredBox(
                 color: _background,
                 child: CustomPaint(
-                  painter: _OverviewPatternPainter(diagnostic: Uri.base.queryParameters['optics'] == 'diagnostic'),
+                  painter: const _OverviewPatternPainter(),
                   child: const SizedBox.expand(),
                 ),
               )),
@@ -153,7 +153,7 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             tileColor: i == _selected ? _accent.withValues(alpha: 0.08) : null,
             onTap: () {
-              setState(() => _selected = i);
+              setState(() { _selected = i; _captureSize = null; });
               if (closeAfterSelection) Navigator.pop(context);
             },
           ),
@@ -336,8 +336,7 @@ class _PreviewCard extends StatelessWidget {
   );
 }
 class _OverviewPatternPainter extends CustomPainter {
-  const _OverviewPatternPainter({this.diagnostic = false});
-  final bool diagnostic;
+  const _OverviewPatternPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -359,19 +358,8 @@ class _OverviewPatternPainter extends CustomPainter {
     for (var radius = 90.0; radius <= 450; radius += 56) {
       canvas.drawCircle(center, radius, rings);
     }
-    if (diagnostic) {
-      final strong = Paint()..color = const Color(0xFFECF4FF)..strokeWidth = 2;
-      canvas.drawLine(Offset(0, size.height * .48), Offset(size.width, size.height * .48), strong);
-      canvas.drawLine(Offset(size.width * .52, 0), Offset(size.width * .52, size.height), strong);
-      canvas.drawRect(Rect.fromLTWH(size.width * .27, size.height * .40, 52, 52), Paint()..color = const Color(0xFFFFB35C));
-      final label = TextPainter(
-        text: const TextSpan(text: 'BACKGROUND PIXELS', style: TextStyle(color: Color(0xFFFFFFFF), fontSize: 18, fontWeight: FontWeight.w700)),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      label.paint(canvas, Offset(size.width * .60, size.height * .43));
-    }
   }
 
   @override
-  bool shouldRepaint(covariant _OverviewPatternPainter oldDelegate) => oldDelegate.diagnostic != diagnostic;
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
