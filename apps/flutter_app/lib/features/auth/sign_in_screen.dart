@@ -764,8 +764,8 @@ class _SignInScreenState extends State<SignInScreen> {
       )));
     }
     if (!_showCreateAccount) {
-      return AuthGlassScaffold(title: 'Sign in', subtitle: 'Sign in to your InsightFlow workspace.', brandedLayout: true, animateCardMorph: true, children: [_signInForm()]);
+      return AuthGlassScaffold(title: 'Sign in', subtitle: 'Sign in to your InsightFlow workspace.', brandedLayout: true, animateCardMorph: true, advancedMaterial: true, children: [_signInForm()]);
     }
-    return AuthGlassScaffold(title: 'Create account', subtitle: 'Set up your InsightFlow workspace access.', animateCardMorph: true, children: [_signUpForm()]);
+    return AuthGlassScaffold(title: 'Create account', subtitle: 'Set up your InsightFlow workspace access.', animateCardMorph: true, advancedMaterial: true, children: [_signUpForm()]);
   }
 }
