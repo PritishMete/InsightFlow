@@ -54,10 +54,13 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
           width: 244,
           child: ColoredBox(color: _surface, child: _navigation()),
         ),
-        Expanded(child: SingleChildScrollView(
-          padding: EdgeInsets.all(compact ? 20 : 40),
-          child: content,
-        )),
+        Expanded(child: Stack(children: [
+          const Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _OverviewPatternPainter()))),
+          Positioned.fill(child: SingleChildScrollView(
+            padding: EdgeInsets.all(compact ? 20 : 40),
+            child: content,
+          )),
+        ])),
       ]),
     );
   }
@@ -207,4 +210,32 @@ class _PreviewCard extends StatelessWidget {
       Text(title, style: const TextStyle(color: _PreviewWorkspaceState._muted, fontSize: 15)),
     ]),
   );
+}
+class _OverviewPatternPainter extends CustomPainter {
+  const _OverviewPatternPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final grid = Paint()
+      ..color = const Color(0xFF8CA6C8).withValues(alpha: 0.18)
+      ..strokeWidth = 1;
+    const step = 48.0;
+    for (double x = 0; x <= size.width; x += step) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
+    }
+    for (double y = 0; y <= size.height; y += step) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
+    }
+    final rings = Paint()
+      ..color = const Color(0xFF79D9D3).withValues(alpha: 0.32)
+      ..strokeWidth = 1.5
+      ..style = PaintingStyle.stroke;
+    final center = Offset(size.width * 0.76, size.height * 0.48);
+    for (var radius = 90.0; radius <= 450; radius += 56) {
+      canvas.drawCircle(center, radius, rings);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
