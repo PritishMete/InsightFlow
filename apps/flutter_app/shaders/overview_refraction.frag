@@ -29,6 +29,7 @@ vec4 bilinearBackdrop(vec2 pixel) {
 }
 
 void main() {
+  if (uOrigin.y < 200.0) { fragColor = vec4(1.0, 0.0, 1.0, 1.0); return; }
   vec2 p = FlutterFragCoord().xy;
   vec2 centered = p - uSize * 0.5;
   vec2 halfSize = uSize * 0.5;
