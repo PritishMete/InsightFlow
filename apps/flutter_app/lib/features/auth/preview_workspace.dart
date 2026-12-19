@@ -1,5 +1,6 @@
 import 'dart:ui';
-import 'dart:typed_data';
+import 'dart:ui' as ui;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/material.dart';
 
 /// Read-only GitHub Pages UI preview. It deliberately has no auth state,
@@ -28,6 +29,60 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
   ];
 
   int _selected = 0;
+  final GlobalKey _backdropKey = GlobalKey();
+  final GlobalKey _heroKey = GlobalKey();
+  final ScrollController _scroll = ScrollController();
+  ui.Image? _backdropImage;
+  Size? _captureSize;
+  Offset _heroOrigin = Offset.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_syncHeroPosition);
+  }
+
+  void _syncHeroPosition() {
+    final background = _backdropKey.currentContext?.findRenderObject();
+    final hero = _heroKey.currentContext?.findRenderObject();
+    if (background is! RenderBox || hero is! RenderBox || !mounted) return;
+    final position = background.globalToLocal(hero.localToGlobal(Offset.zero));
+    if ((position - _heroOrigin).distance > 0.5) {
+      setState(() => _heroOrigin = position);
+    }
+  }
+
+  void _scheduleCapture(Size size) {
+    if (_captureSize == size || size.isEmpty) return;
+    _captureSize = size;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || _captureSize != size) return;
+      final object = _backdropKey.currentContext?.findRenderObject();
+      if (object is! RenderRepaintBoundary) return;
+      try {
+        final image = await object.toImage(pixelRatio: 1);
+        if (!mounted || _captureSize != size) {
+          image.dispose();
+          return;
+        }
+        final previous = _backdropImage;
+        setState(() => _backdropImage = image);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          previous?.dispose();
+          _syncHeroPosition();
+        });
+      } catch (error) {
+        debugPrint('Overview backdrop capture unavailable: $error');
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    _backdropImage?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -55,13 +110,26 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
           width: 244,
           child: ColoredBox(color: _surface, child: _navigation()),
         ),
-        Expanded(child: Stack(children: [
-          const Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _OverviewPatternPainter()))),
-          Positioned.fill(child: SingleChildScrollView(
-            padding: EdgeInsets.all(compact ? 20 : 40),
-            child: content,
-          )),
-        ])),
+        Expanded(child: LayoutBuilder(builder: (context, bounds) {
+          _scheduleCapture(bounds.biggest);
+          return Stack(children: [
+            Positioned.fill(child: RepaintBoundary(
+              key: _backdropKey,
+              child: IgnorePointer(child: ColoredBox(
+                color: _background,
+                child: CustomPaint(
+                  painter: const _OverviewPatternPainter(),
+                  child: const SizedBox.expand(),
+                ),
+              )),
+            )),
+            Positioned.fill(child: SingleChildScrollView(
+              controller: _scroll,
+              padding: EdgeInsets.all(compact ? 20 : 40),
+              child: content,
+            )),
+          ]);
+        })),
       ]),
     );
   }
@@ -119,7 +187,7 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
           ),
           const SizedBox(height: 28),
           if (_selected == 0) ...[
-            const _OverviewHero(),
+            _OverviewHero(key: _heroKey, backdrop: _backdropImage, backdropSize: _captureSize, origin: _heroOrigin),
             const SizedBox(height: 24),
             Wrap(spacing: 16, runSpacing: 16, children: const [
               _PreviewCard(title: 'Datasets', value: '—', icon: Icons.table_chart_outlined),
