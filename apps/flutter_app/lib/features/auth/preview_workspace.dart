@@ -174,7 +174,7 @@ class _OverviewHero extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.all(32),
         decoration: BoxDecoration(
-          gradient: const LinearGradient(colors: [Color(0x663E6384), Color(0x443D3A70), Color(0x55315E63)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+          gradient: const LinearGradient(colors: [Color(0x333E6384), Color(0x223D3A70), Color(0x33315E63)], begin: Alignment.topLeft, end: Alignment.bottomRight),
           border: Border.all(color: const Color(0x99C6E6FF), width: 0.8),
           borderRadius: BorderRadius.circular(28),
           boxShadow: const [BoxShadow(color: Color(0x3048BBD2), blurRadius: 36, offset: Offset(0, 16))],
