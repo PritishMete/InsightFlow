@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -34,7 +35,14 @@ class _OverviewRefractionViewportState extends State<OverviewRefractionViewport>
   ui.Image? _image;
   ui.FragmentProgram? _program;
   Size? _capturedSize;
+  double? _capturedPixelRatio;
+  int? _capturedRevision;
   Size? _requestedSize;
+  double? _requestedPixelRatio;
+  int? _requestedRevision;
+  (Size, double, int)? _failureKey;
+  Timer? _retryTimer;
+  int _captureFailures = 0;
   int _captureGeneration = 0;
   bool _syncQueued = false;
 
@@ -56,8 +64,20 @@ class _OverviewRefractionViewportState extends State<OverviewRefractionViewport>
     if (oldWidget.backgroundRevision != widget.backgroundRevision ||
         oldWidget.enabled != widget.enabled) {
       _capturedSize = null;
+      _capturedPixelRatio = null;
+      _capturedRevision = null;
       _requestedSize = null;
+      _requestedPixelRatio = null;
+      _requestedRevision = null;
+      _retryTimer?.cancel();
+      _failureKey = null;
+      _captureFailures = 0;
       _captureGeneration++;
+      if (!widget.enabled) {
+        final old = _image;
+        _image = null;
+        WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
+      }
     }
     _queueSync();
   }
@@ -80,39 +100,82 @@ class _OverviewRefractionViewportState extends State<OverviewRefractionViewport>
     });
   }
 
-  void _scheduleCapture(Size size) {
+  void _retryCapture(Size size, double pixelRatio, int revision) {
+    _requestedSize = null;
+    _requestedPixelRatio = null;
+    _requestedRevision = null;
+    if (!mounted || !widget.enabled || revision != widget.backgroundRevision ||
+        _captureFailures >= 3) return;
+    _captureFailures++;
+    _retryTimer?.cancel();
+    final delay = Duration(milliseconds: 250 * (1 << (_captureFailures - 1)));
+    _retryTimer = Timer(delay, () {
+      if (mounted && widget.enabled && revision == widget.backgroundRevision) {
+        _scheduleCapture(size, pixelRatio);
+      }
+    });
+  }
+
+  void _scheduleCapture(Size size, double pixelRatio) {
     if (!kIsWeb || !widget.enabled || size.isEmpty ||
-        _capturedSize == size || _requestedSize == size) return;
+        !size.width.isFinite || !size.height.isFinite) return;
+    final revision = widget.backgroundRevision;
+    if (_capturedSize == size && _capturedPixelRatio == pixelRatio &&
+        _capturedRevision == revision) return;
+    if (_requestedSize == size && _requestedPixelRatio == pixelRatio &&
+        _requestedRevision == revision) return;
+    final key = (size, pixelRatio, revision);
+    if (_failureKey != key) {
+      _failureKey = key;
+      _captureFailures = 0;
+    }
+    _retryTimer?.cancel();
     _requestedSize = size;
+    _requestedPixelRatio = pixelRatio;
+    _requestedRevision = revision;
     final generation = ++_captureGeneration;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || generation != _captureGeneration) return;
       final boundary = _backgroundKey.currentContext?.findRenderObject();
       if (boundary is! RenderRepaintBoundary || !boundary.hasSize) {
-        _requestedSize = null;
+        _retryCapture(size, pixelRatio, revision);
         return;
       }
       try {
-        final scale = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 2.0).toDouble();
-        final image = await boundary.toImage(pixelRatio: scale);
-        if (!mounted || generation != _captureGeneration || boundary.size != size) {
+        final image = await boundary.toImage(pixelRatio: pixelRatio);
+        final currentPixelRatio =
+            MediaQuery.devicePixelRatioOf(context).clamp(1.0, 2.0).toDouble();
+        if (!mounted || generation != _captureGeneration ||
+            boundary.size != size || currentPixelRatio != pixelRatio ||
+            widget.backgroundRevision != revision) {
           image.dispose();
-          _requestedSize = null;
+          if (generation == _captureGeneration) {
+            _requestedSize = null;
+            _requestedPixelRatio = null;
+            _requestedRevision = null;
+            _scheduleCapture(boundary.size, currentPixelRatio);
+          }
           return;
         }
         final old = _image;
+        _retryTimer?.cancel();
+        _captureFailures = 0;
         setState(() {
           _image = image;
           _capturedSize = size;
+          _capturedPixelRatio = pixelRatio;
+          _capturedRevision = revision;
           _requestedSize = null;
+          _requestedPixelRatio = null;
+          _requestedRevision = null;
         });
         WidgetsBinding.instance.addPostFrameCallback((_) {
           old?.dispose();
           _queueSync();
         });
       } catch (error) {
-        _requestedSize = null;
         debugPrint('Overview backdrop capture unavailable: ${error.runtimeType}');
+        _retryCapture(size, pixelRatio, revision);
       }
     });
   }
@@ -120,6 +183,7 @@ class _OverviewRefractionViewportState extends State<OverviewRefractionViewport>
   @override
   void dispose() {
     _captureGeneration++;
+    _retryTimer?.cancel();
     _panelRect.dispose();
     _image?.dispose();
     super.dispose();
@@ -134,8 +198,10 @@ class _OverviewRefractionViewportState extends State<OverviewRefractionViewport>
         Positioned.fill(child: widget.foreground),
       ]);
     }
+    final pixelRatio =
+        MediaQuery.devicePixelRatioOf(context).clamp(1.0, 2.0).toDouble();
     return LayoutBuilder(builder: (context, constraints) {
-      _scheduleCapture(constraints.biggest);
+      _scheduleCapture(constraints.biggest, pixelRatio);
       _queueSync();
       return ClipRect(child: Stack(children: [
         const SizedBox.expand(),
@@ -147,7 +213,10 @@ class _OverviewRefractionViewportState extends State<OverviewRefractionViewport>
           valueListenable: _panelRect,
           builder: (context, rect, _) {
             if (rect == null || _image == null || _program == null ||
-                _capturedSize == null || rect.isEmpty) {
+                _capturedSize != constraints.biggest ||
+                _capturedPixelRatio != pixelRatio ||
+                _capturedRevision != widget.backgroundRevision ||
+                rect.isEmpty || !rect.overlaps(Offset.zero & constraints.biggest)) {
               return const SizedBox.shrink();
             }
             return Positioned.fromRect(
