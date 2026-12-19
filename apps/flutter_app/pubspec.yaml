@@ -155,6 +155,7 @@ flutter:
     - shaders/interactive_indicator.frag
     - shaders/liquid_glass_geometry_blended.frag
     - shaders/liquid_glass_final_render.frag
+    - shaders/overview_refraction.frag
 
   # To add assets to your application, add an assets section, like this:
   # assets:
