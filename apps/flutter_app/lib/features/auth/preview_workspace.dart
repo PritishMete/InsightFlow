@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 
 /// Read-only GitHub Pages UI preview. It deliberately has no auth state,
@@ -114,6 +115,8 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
           ),
           const SizedBox(height: 28),
           if (_selected == 0) ...[
+            const _OverviewHero(),
+            const SizedBox(height: 24),
             Wrap(spacing: 16, runSpacing: 16, children: const [
               _PreviewCard(title: 'Datasets', value: '—', icon: Icons.table_chart_outlined),
               _PreviewCard(title: 'Team members', value: '—', icon: Icons.people_outline),
@@ -151,6 +154,34 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
   }
 }
 
+class _OverviewHero extends StatelessWidget {
+  const _OverviewHero();
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(28),
+    child: BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(32),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(colors: [Color(0x883E6384), Color(0x553D3A70), Color(0x66315E63)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+          border: Border.all(color: const Color(0x99C6E6FF), width: 0.8),
+          borderRadius: BorderRadius.circular(28),
+          boxShadow: const [BoxShadow(color: Color(0x3048BBD2), blurRadius: 36, offset: Offset(0, 16))],
+        ),
+        child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('WORKSPACE OVERVIEW', style: TextStyle(color: Color(0xFF9CEAD4), fontSize: 12, letterSpacing: 1.5, fontWeight: FontWeight.w700)),
+          SizedBox(height: 20),
+          Text('Find the signal.\\nMove forward.', style: TextStyle(color: Colors.white, fontSize: 32, height: 1.18, fontWeight: FontWeight.w700)),
+          SizedBox(height: 16),
+          Text('A clearer view of your data starts here.', style: TextStyle(color: Color(0xFFE0EAF4), fontSize: 16, height: 1.5)),
+        ]),
+      ),
+    ),
+  );
+}
+
 class _PreviewCard extends StatelessWidget {
   const _PreviewCard({required this.title, required this.value, required this.icon});
   final String title;
@@ -162,8 +193,9 @@ class _PreviewCard extends StatelessWidget {
     width: 220,
     padding: const EdgeInsets.all(20),
     decoration: BoxDecoration(
-      color: _PreviewWorkspaceState._surface,
-      border: Border.all(color: _PreviewWorkspaceState._border),
+      gradient: const LinearGradient(colors: [Color(0xC9334053), Color(0xB8202939)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+      border: Border.all(color: const Color(0x887E9CAF), width: 0.8),
+      boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 24, offset: Offset(0, 10))],
       borderRadius: BorderRadius.circular(16),
     ),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
