@@ -34,7 +34,17 @@ void main() {
   float displacement = clamp((uRefractiveIndex - 1.0) * uThickness * 0.85 * convex, 0.0, 12.0);
   vec2 rawUv = (uOrigin + p) * uCaptureScale / uBackdropSize;
   vec2 offsetUv = normal * displacement * uCaptureScale / uBackdropSize;
-  vec2 uv = clamp(rawUv - offsetUv,
+  vec2 displacedUv = rawUv - offsetUv;
+  // A bad panel-to-capture mapping must not be hidden by edge clamping.
+  if (any(lessThan(rawUv, vec2(0.0))) ||
+      any(greaterThan(rawUv, vec2(1.0))) ||
+      any(lessThan(displacedUv, vec2(-0.02))) ||
+      any(greaterThan(displacedUv, vec2(1.02)))) {
+    fragColor = vec4(0.0);
+    return;
+  }
+  // Clamp only the small, valid edge displacement to texture texel centres.
+  vec2 uv = clamp(displacedUv,
     vec2(0.5) / uBackdropSize,
     vec2(1.0) - vec2(0.5) / uBackdropSize);
   vec4 sampleColor = texture(uBackdrop, uv);
