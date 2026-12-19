@@ -48,6 +48,16 @@ explicit cloud upload workflows are separate from this Excel scan.
 The source workbook is preserved. This change does not change authentication,
 authorization decisions, or the approval needed for a merge or deployment.
 
+## Mac evaluation suite
+
+Run `node apps/flutter_app/test/excel_mac_evaluation_test.js` for the offline
+synthetic evaluation. It reports expected and actual outcomes, accuracy,
+coverage, confidence, per-case response time, failure reasons, and P50/P95
+latency. The suite covers filters, mixed AND/OR logic, grouping, averages,
+quality checks, duplicate and key analysis, link-ID extraction, ambiguity, and
+a 5,000-row local dataset. The synthetic privacy audit contract remains in
+`excel_privacy_audit_test.js`.
+
 ## Scan timing
 
 During an Excel scan the task pane displays `Scanning… <seconds> s`. When the
