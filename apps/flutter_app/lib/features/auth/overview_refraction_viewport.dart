@@ -93,7 +93,7 @@ class _OverviewRefractionViewportState extends State<OverviewRefractionViewport>
         return;
       }
       try {
-        final scale = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 2.0);
+        final scale = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 2.0).toDouble();
         final image = await boundary.toImage(pixelRatio: scale);
         if (!mounted || generation != _captureGeneration || boundary.size != size) {
           image.dispose();
@@ -127,7 +127,12 @@ class _OverviewRefractionViewportState extends State<OverviewRefractionViewport>
 
   @override
   Widget build(BuildContext context) {
-    if (!kIsWeb || !widget.enabled) return widget.foreground;
+    if (!kIsWeb || !widget.enabled) {
+      return Stack(children: [
+        Positioned.fill(child: widget.background),
+        Positioned.fill(child: widget.foreground),
+      ]);
+    }
     return LayoutBuilder(builder: (context, constraints) {
       _scheduleCapture(constraints.biggest);
       _queueSync();
@@ -212,4 +217,39 @@ class _OverviewLensPainter extends CustomPainter {
       old.program != program || old.image != image ||
       old.sourceSize != sourceSize || old.origin != origin ||
       old.radius != radius;
+}
+
+class OverviewBackdropPattern extends StatelessWidget {
+  const OverviewBackdropPattern({required this.background, super.key});
+  final Color background;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: background,
+    child: CustomPaint(
+      painter: const _OverviewBackdropPainter(),
+      child: const SizedBox.expand(),
+    ),
+  );
+}
+
+class _OverviewBackdropPainter extends CustomPainter {
+  const _OverviewBackdropPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final grid = Paint()
+      ..color = const Color(0xFF8CA6C8).withValues(alpha: 0.20)
+      ..strokeWidth = 1;
+    const step = 48.0;
+    for (double x = 0; x <= size.width; x += step) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
+    }
+    for (double y = 0; y <= size.height; y += step) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter old) => false;
 }
