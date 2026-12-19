@@ -129,6 +129,7 @@ class _OverviewRefractionViewportState extends State<OverviewRefractionViewport>
   Widget build(BuildContext context) {
     if (!kIsWeb || !widget.enabled) {
       return Stack(children: [
+        const SizedBox.expand(),
         Positioned.fill(child: widget.background),
         Positioned.fill(child: widget.foreground),
       ]);
@@ -137,6 +138,7 @@ class _OverviewRefractionViewportState extends State<OverviewRefractionViewport>
       _scheduleCapture(constraints.biggest);
       _queueSync();
       return ClipRect(child: Stack(children: [
+        const SizedBox.expand(),
         Positioned.fill(child: RepaintBoundary(
           key: _backgroundKey,
           child: widget.background,
