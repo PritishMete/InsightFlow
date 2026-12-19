@@ -67,7 +67,7 @@ class OverviewCaptureLifecycle<T> {
       changed();
       if (old != null) release(old);
     }
-    if (_pending || _image != null || _failures >= 3) return;
+    if (_pending || _retry != null || _image != null || _failures >= 3) return;
     _pending = true;
     final generation = ++_generation;
     Future<T>.sync(() => capture(key)).then((candidate) {
