@@ -30,6 +30,7 @@ vec4 bilinearBackdrop(vec2 pixel) {
 
 void main() {
   vec2 p = FlutterFragCoord().xy;
+  if (uOrigin.y < 200.0) { fragColor = texture(uBackdrop, p / uSize); return; }
   vec2 centered = p - uSize * 0.5;
   vec2 halfSize = uSize * 0.5;
   float distanceToEdge = roundedBox(centered, halfSize, uRadius);
