@@ -43,7 +43,7 @@ void main() {
   float rim = smoothstep(-uThickness, -2.0, distanceToEdge);
   float convex = rim * rim * (3.0 - 2.0 * rim);
   float displacement = (uRefractiveIndex - 1.0) * uThickness * 0.85 * convex;
-  vec2 sourceOrigin = uOrigin.y < 200.0 ? vec2(uOrigin.x, 298.0) : uOrigin;
+  vec2 sourceOrigin = uOrigin;
   vec2 pixel = (sourceOrigin + p - normal * displacement) * uCaptureScale;
   vec2 uv = clamp(pixel / uBackdropSize,
     vec2(0.5) / uBackdropSize,
@@ -51,5 +51,5 @@ void main() {
   vec4 sampleColor = texture(uBackdrop, uv);
   float highlight = pow(max(dot(normal, normalize(vec2(-0.7, -0.7))), 0.0), 7.0) * rim * 0.19;
   vec3 lit = mix(sampleColor.rgb, vec3(0.65, 0.82, 0.93), 0.13);
-  fragColor = vec4(p.x / 1000.0, p.y / 1000.0, 0.0, 1.0);
+  fragColor = vec4(lit + vec3(highlight), 1.0);
 }
