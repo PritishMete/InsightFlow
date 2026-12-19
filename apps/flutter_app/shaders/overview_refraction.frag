@@ -51,5 +51,6 @@ void main() {
   vec4 sampleColor = texture(uBackdrop, uv);
   float highlight = pow(max(dot(normal, normalize(vec2(-0.7, -0.7))), 0.0), 7.0) * rim * 0.19;
   vec3 lit = mix(sampleColor.rgb, vec3(0.65, 0.82, 0.93), 0.13);
-  fragColor = vec4(1.0, 0.0, 0.0, 1.0);
+  vec2 rawUv = (uOrigin + p) * uCaptureScale / uBackdropSize;
+  fragColor = vec4(rawUv, 0.0, 1.0);
 }
