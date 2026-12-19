@@ -60,7 +60,7 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
       final object = _backdropKey.currentContext?.findRenderObject();
       if (object is! RenderRepaintBoundary) return;
       try {
-        final image = await object.toImage(pixelRatio: 1);
+        final image = await object.toImage(pixelRatio: 1.5);
         if (!mounted || _captureSize != size) {
           image.dispose();
           return;
@@ -290,13 +290,14 @@ class _OverviewRefractionPainter extends CustomPainter {
     final shader = program.fragmentShader()
       ..setFloat(0, size.width)
       ..setFloat(1, size.height)
-      ..setFloat(2, sourceSize.width)
-      ..setFloat(3, sourceSize.height)
+      ..setFloat(2, image.width.toDouble())
+      ..setFloat(3, image.height.toDouble())
       ..setFloat(4, origin.dx)
       ..setFloat(5, origin.dy)
       ..setFloat(6, 28)
       ..setFloat(7, 25)
       ..setFloat(8, 1.32)
+      ..setFloat(9, image.width / sourceSize.width)
       ..setImageSampler(0, image);
     canvas.drawRRect(
       RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(28)),
@@ -367,7 +368,7 @@ class _OverviewPatternPainter extends CustomPainter {
         text: const TextSpan(text: 'BACKGROUND PIXELS', style: TextStyle(color: Color(0xFFFFFFFF), fontSize: 18, fontWeight: FontWeight.w700)),
         textDirection: TextDirection.ltr,
       )..layout();
-      label.paint(canvas, Offset(size.width * .35, size.height * .56));
+      label.paint(canvas, Offset(size.width * .60, size.height * .43));
     }
   }
 
