@@ -28,7 +28,7 @@ void main() {
       roundedBox(centered - vec2(0.0, 1.0), halfSize, uRadius)
   );
   float gradientLength = length(edgeGradient);
-  vec2 normal = gradientLength > 0.0001 ? edgeGradient / gradientLength : vec2(0.0);
+  vec2 normal = edgeGradient / max(gradientLength, 0.0001);
   float rim = smoothstep(-uThickness, -2.0, distanceToEdge);
   float convex = rim * rim * (3.0 - 2.0 * rim);
   float displacement = clamp((uRefractiveIndex - 1.0) * uThickness * 0.85 * convex, 0.0, 12.0);
