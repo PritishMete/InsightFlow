@@ -1,4 +1,5 @@
 import 'dart:ui';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 /// Read-only GitHub Pages UI preview. It deliberately has no auth state,
@@ -163,12 +164,17 @@ class _OverviewHero extends StatelessWidget {
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(28),
     child: BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+      filter: ImageFilter.matrix(Float64List.fromList(const [
+        1.045, 0, 0, 0,
+        0, 1.045, 0, 0,
+        0, 0, 1, 0,
+        -12, -12, 0, 1,
+      ]), filterQuality: FilterQuality.high),
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.all(32),
         decoration: BoxDecoration(
-          gradient: const LinearGradient(colors: [Color(0x883E6384), Color(0x553D3A70), Color(0x66315E63)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+          gradient: const LinearGradient(colors: [Color(0x663E6384), Color(0x443D3A70), Color(0x55315E63)], begin: Alignment.topLeft, end: Alignment.bottomRight),
           border: Border.all(color: const Color(0x99C6E6FF), width: 0.8),
           borderRadius: BorderRadius.circular(28),
           boxShadow: const [BoxShadow(color: Color(0x3048BBD2), blurRadius: 36, offset: Offset(0, 16))],
