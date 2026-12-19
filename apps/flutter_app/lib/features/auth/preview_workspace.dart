@@ -36,6 +36,7 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
   ui.FragmentProgram? _glassProgram;
   Size? _captureSize;
   Offset _heroOrigin = Offset.zero;
+  Size _heroSize = Size.zero;
 
   @override
   void initState() {
@@ -51,8 +52,8 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
     final hero = _heroKey.currentContext?.findRenderObject();
     if (background is! RenderBox || hero is! RenderBox || !mounted) return;
     final position = background.globalToLocal(hero.localToGlobal(Offset.zero));
-    if ((position - _heroOrigin).distance > 0.5) {
-      setState(() => _heroOrigin = position);
+    if ((position - _heroOrigin).distance > 0.5 || hero.size != _heroSize) {
+      setState(() { _heroOrigin = position; _heroSize = hero.size; });
     }
   }
 
@@ -138,6 +139,14 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
               padding: EdgeInsets.all(compact ? 20 : 40),
               child: content,
             )),
+            if (_selected == 0 && !_heroSize.isEmpty)
+              Positioned(
+                left: _heroOrigin.dx,
+                top: _heroOrigin.dy,
+                width: _heroSize.width,
+                height: _heroSize.height,
+                child: _OverviewHero(backdrop: _backdropImage, backdropSize: _captureSize, origin: _heroOrigin, program: _glassProgram),
+              ),
           ]);
         })),
       ]),
@@ -197,7 +206,7 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
           ),
           const SizedBox(height: 28),
           if (_selected == 0) ...[
-            _OverviewHero(key: _heroKey, backdrop: _backdropImage, backdropSize: _captureSize, origin: _heroOrigin, program: _glassProgram),
+            SizedBox(key: _heroKey, height: 218),
             const SizedBox(height: 24),
             Wrap(spacing: 16, runSpacing: 16, children: const [
               _PreviewCard(title: 'Datasets', value: '—', icon: Icons.table_chart_outlined),
