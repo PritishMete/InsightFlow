@@ -27,7 +27,7 @@ void main() {
     roundedBox(centered + vec2(0.0, gradientStep), halfSize, uRadius) -
       roundedBox(centered - vec2(0.0, gradientStep), halfSize, uRadius)
   ) + vec2(0.00001));
-  float rim = 1.0 - smoothstep(-uThickness, -2.0, distanceToEdge);
+  float rim = smoothstep(-uThickness, -2.0, distanceToEdge);
   float convex = rim * rim * (3.0 - 2.0 * rim);
   float displacement = (uRefractiveIndex - 1.0) * uThickness * 0.85 * convex;
   vec2 pixel = uOrigin + p - normal * displacement;
