@@ -227,29 +227,45 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
 }
 
 class _OverviewHero extends StatelessWidget {
-  const _OverviewHero();
+  const _OverviewHero({super.key, required this.backdrop, required this.backdropSize, required this.origin});
+
+  final ui.Image? backdrop;
+  final Size? backdropSize;
+  final Offset origin;
+  static final Future<ui.FragmentProgram> _program =
+      ui.FragmentProgram.fromAsset('shaders/overview_refraction.frag');
+
   @override
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(28),
-    child: BackdropFilter(
-      filter: ImageFilter.matrix(Float64List.fromList(const [
-        1.045, 0, 0, 0,
-        0, 1.045, 0, 0,
-        0, 0, 1, 0,
-        -12, -12, 0, 1,
-      ]), filterQuality: FilterQuality.high),
-      child: Container(
+    child: Stack(children: [
+      if (backdrop != null && backdropSize != null)
+        Positioned.fill(child: FutureBuilder<ui.FragmentProgram>(
+          future: _program,
+          builder: (context, snapshot) {
+            if (!snapshot.hasData) return const SizedBox.expand();
+            return CustomPaint(
+              painter: _OverviewRefractionPainter(
+                program: snapshot.data!, image: backdrop!,
+                sourceSize: backdropSize!, origin: origin,
+              ),
+              child: const SizedBox.expand(),
+            );
+          },
+        )),
+      Container(
         width: double.infinity,
         padding: const EdgeInsets.all(32),
         decoration: BoxDecoration(
-          gradient: const LinearGradient(colors: [Color(0x333E6384), Color(0x223D3A70), Color(0x33315E63)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+          gradient: const LinearGradient(
+            colors: [Color(0x223E6384), Color(0x113D3A70), Color(0x22315E63)],
+            begin: Alignment.topLeft, end: Alignment.bottomRight,
+          ),
           border: Border.all(color: const Color(0x99C6E6FF), width: 0.8),
           borderRadius: BorderRadius.circular(28),
           boxShadow: const [BoxShadow(color: Color(0x3048BBD2), blurRadius: 36, offset: Offset(0, 16))],
         ),
-        child: Stack(children: [
-          const Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _LensGridPainter()))),
-          const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('WORKSPACE OVERVIEW', style: TextStyle(color: Color(0xFF9CEAD4), fontSize: 12, letterSpacing: 1.5, fontWeight: FontWeight.w700)),
           SizedBox(height: 20),
           Text('Find the signal.', style: TextStyle(color: Colors.white, fontSize: 32, height: 1.18, fontWeight: FontWeight.w700)),
@@ -257,12 +273,42 @@ class _OverviewHero extends StatelessWidget {
           SizedBox(height: 16),
           Text('A clearer view of your data starts here.', style: TextStyle(color: Color(0xFFE0EAF4), fontSize: 16, height: 1.5)),
         ]),
-        ]),
       ),
-    ),
+    ]),
   );
 }
 
+class _OverviewRefractionPainter extends CustomPainter {
+  const _OverviewRefractionPainter({required this.program, required this.image, required this.sourceSize, required this.origin});
+  final ui.FragmentProgram program;
+  final ui.Image image;
+  final Size sourceSize;
+  final Offset origin;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final shader = program.fragmentShader()
+      ..setFloat(0, size.width)
+      ..setFloat(1, size.height)
+      ..setFloat(2, sourceSize.width)
+      ..setFloat(3, sourceSize.height)
+      ..setFloat(4, origin.dx)
+      ..setFloat(5, origin.dy)
+      ..setFloat(6, 28)
+      ..setFloat(7, 25)
+      ..setFloat(8, 1.32)
+      ..setImageSampler(0, image);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(28)),
+      Paint()..shader = shader,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _OverviewRefractionPainter oldDelegate) =>
+      oldDelegate.image != image || oldDelegate.sourceSize != sourceSize ||
+      oldDelegate.origin != origin || oldDelegate.program != program;
+}
 class _PreviewCard extends StatelessWidget {
   const _PreviewCard({required this.title, required this.value, required this.icon});
   final String title;
@@ -310,30 +356,6 @@ class _OverviewPatternPainter extends CustomPainter {
     final center = Offset(size.width * 0.76, size.height * 0.48);
     for (var radius = 90.0; radius <= 450; radius += 56) {
       canvas.drawCircle(center, radius, rings);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-class _LensGridPainter extends CustomPainter {
-  const _LensGridPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final line = Paint()
-      ..color = const Color(0xFF9EDFE0).withValues(alpha: 0.38)
-      ..strokeWidth = 1
-      ..style = PaintingStyle.stroke;
-    for (double x = -48; x < size.width + 48; x += 48) {
-      final path = Path()..moveTo(x, 0);
-      path.cubicTo(x - 16, size.height * .30, x + 16, size.height * .70, x, size.height);
-      canvas.drawPath(path, line);
-    }
-    for (double y = -48; y < size.height + 48; y += 48) {
-      final path = Path()..moveTo(0, y);
-      path.cubicTo(size.width * .30, y + 14, size.width * .70, y - 14, size.width, y);
-      canvas.drawPath(path, line);
     }
   }
 
