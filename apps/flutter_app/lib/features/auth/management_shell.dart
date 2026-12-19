@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
@@ -5487,7 +5488,9 @@ class _ManagementShellState extends State<ManagementShell> {
               gradient: const LinearGradient(
                 begin: Alignment.centerLeft,
                 end: Alignment.centerRight,
-                colors: [Color(0x662B1F4A), Color(0x66141F29)],
+                colors: kIsWeb
+                    ? [Color(0x662B1F4A), Color(0x66141F29)]
+                    : [Color(0xFF2B1F4A), Color(0xFF141F29)],
               ),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: _figmaLine),
@@ -5729,7 +5732,8 @@ class _ManagementShellState extends State<ManagementShell> {
     // Clip overflow at the viewport edge without rounding the navigation chrome.
     return ClipRect(
       child: ColoredBox(
-        color: section == ManagementSection.overview ? Colors.transparent : _figmaBackground,
+        color: kIsWeb && section == ManagementSection.overview
+            ? Colors.transparent : _figmaBackground,
         child: Stack(
           children: [
             _buildFigmaDesktopSidebar(),
@@ -6003,7 +6007,9 @@ class _ManagementShellState extends State<ManagementShell> {
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                colors: [Color(0x662B1F4A), Color(0x66141F29)],
+                colors: kIsWeb
+                    ? [Color(0x662B1F4A), Color(0x66141F29)]
+                    : [Color(0xFF2B1F4A), Color(0xFF141F29)],
               ),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: _figmaLine),
@@ -6311,10 +6317,10 @@ class _ManagementShellState extends State<ManagementShell> {
         body: LiquidGlassScope(
           child: OverviewRefractionViewport(
             anchorKey: _overviewHeroKey,
-            enabled: section == ManagementSection.overview &&
+            enabled: kIsWeb && section == ManagementSection.overview &&
                 !_waitingForContent && _contentError == null,
             background: GlassBackgroundSource(
-              child: section == ManagementSection.overview
+              child: kIsWeb && section == ManagementSection.overview
                   ? const OverviewBackdropPattern(background: _figmaBackground)
                   : const ColoredBox(color: _figmaBackground),
             ),
