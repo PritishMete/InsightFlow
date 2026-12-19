@@ -244,6 +244,7 @@ class _OverviewHero extends StatelessWidget {
     child: Stack(children: [
       if (backdrop != null && backdropSize != null && program != null)
         Positioned.fill(child: CustomPaint(
+          key: ValueKey(origin.dy.round()),
           painter: _OverviewRefractionPainter(
             program: program!, image: backdrop!,
             sourceSize: backdropSize!, origin: origin,
