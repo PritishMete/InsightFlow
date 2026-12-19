@@ -189,6 +189,7 @@ class _OverviewHero extends StatelessWidget {
           SizedBox(height: 16),
           Text('A clearer view of your data starts here.', style: TextStyle(color: Color(0xFFE0EAF4), fontSize: 16, height: 1.5)),
         ]),
+        ]),
       ),
     ),
   );
