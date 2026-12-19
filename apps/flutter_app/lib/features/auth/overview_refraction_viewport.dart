@@ -76,7 +76,10 @@ class _OverviewRefractionViewportState extends State<OverviewRefractionViewport>
       }
       final origin = background.globalToLocal(panel.localToGlobal(Offset.zero));
       final rect = origin & panel.size;
-      if (_panelRect.value != rect) _panelRect.value = rect;
+      if (_panelRect.value != rect) {
+        debugPrint('[overview-geometry] rect=$rect backdrop=${background.size}');
+        _panelRect.value = rect;
+      }
     });
   }
 
@@ -100,6 +103,7 @@ class _OverviewRefractionViewportState extends State<OverviewRefractionViewport>
           _requestedSize = null;
           return;
         }
+        debugPrint('[overview-capture] logical=$size actual=${boundary.size} image=${image.width}x${image.height} scale=$scale');
         final old = _image;
         setState(() {
           _image = image;
