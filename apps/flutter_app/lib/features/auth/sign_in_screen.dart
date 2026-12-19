@@ -10,6 +10,7 @@ import '../../core/auth/auth_captcha.dart';
 import '../../core/auth/captcha_timeout.dart';
 import '../../core/auth/supabase_auth_service.dart';
 import 'figma_auth_widgets.dart';
+import 'auth_glass_widgets.dart';
 
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key, this.requestMagicLink});
@@ -763,14 +764,8 @@ class _SignInScreenState extends State<SignInScreen> {
       )));
     }
     if (!_showCreateAccount) {
-      return FigmaAuthScaffold(signInLayout: true, child: _signInForm());
+      return AuthGlassScaffold(title: 'Sign in', subtitle: 'Sign in to your InsightFlow workspace.', brandedLayout: true, animateCardMorph: true, children: [_signInForm()]);
     }
-    return FigmaAuthFormScaffold(
-      title: 'Create account',
-      subtitle: 'Set up your InsightFlow workspace access.',
-      eyebrow: 'CREATE YOUR ACCOUNT',
-      centerContent: true,
-      children: [_signUpForm()],
-    );
+    return AuthGlassScaffold(title: 'Create account', subtitle: 'Set up your InsightFlow workspace access.', animateCardMorph: true, children: [_signUpForm()]);
   }
 }
