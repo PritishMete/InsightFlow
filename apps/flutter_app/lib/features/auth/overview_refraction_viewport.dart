@@ -179,6 +179,7 @@ class _OverviewRefractionViewportState extends State<OverviewRefractionViewport>
           _queueSync();
         });
       } catch (error) {
+        if (!mounted || generation != _captureGeneration) return;
         debugPrint('Overview backdrop capture unavailable: ${error.runtimeType}');
         _retryCapture(size, pixelRatio, revision);
       }
