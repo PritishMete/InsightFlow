@@ -7,7 +7,7 @@ uniform vec2 uOrigin;
 uniform float uRadius;
 uniform float uThickness;
 uniform float uRefractiveIndex;
-uniform float uCaptureScale;
+uniform vec2 uCaptureScale;
 uniform sampler2D uBackdrop;
 out vec4 fragColor;
 
