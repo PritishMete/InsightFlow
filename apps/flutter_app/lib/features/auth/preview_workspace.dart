@@ -206,7 +206,7 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
           ),
           const SizedBox(height: 28),
           if (_selected == 0) ...[
-            SizedBox(key: _heroKey, height: 218),
+            SizedBox(key: _heroKey, width: double.infinity, height: 218),
             const SizedBox(height: 24),
             Wrap(spacing: 16, runSpacing: 16, children: const [
               _PreviewCard(title: 'Datasets', value: '—', icon: Icons.table_chart_outlined),
