@@ -48,7 +48,7 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
     if (background is! RenderBox || hero is! RenderBox || !mounted) return;
     final position = background.globalToLocal(hero.localToGlobal(Offset.zero));
     if ((position - _heroOrigin).distance > 0.5) {
-      debugPrint('[overview-lens] origin= backdrop=x');
+      debugPrint('[overview-lens] origin=$position backdrop=${_backdropImage?.width}x${_backdropImage?.height}');
       setState(() => _heroOrigin = position);
     }
   }
