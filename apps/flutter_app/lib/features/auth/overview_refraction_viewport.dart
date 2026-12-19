@@ -6,6 +6,12 @@ import 'package:flutter/rendering.dart';
 
 import 'overview_capture_lifecycle.dart';
 
+/// Maps a moving panel into its captured backdrop's coordinate system.
+Rect overviewLensBounds(RenderBox background, RenderBox panel) {
+  final origin = background.globalToLocal(panel.localToGlobal(Offset.zero));
+  return origin & panel.size;
+}
+
 /// Captures a Flutter-painted backdrop and paints the optical lens in viewport
 /// coordinates. The foreground may scroll; its [anchorKey] marks the panel.
 class OverviewRefractionViewport extends StatefulWidget {
@@ -105,8 +111,7 @@ class _OverviewRefractionViewportState extends State<OverviewRefractionViewport>
         if (_panelRect.value != null) _panelRect.value = null;
         return;
       }
-      final origin = background.globalToLocal(panel.localToGlobal(Offset.zero));
-      final rect = origin & panel.size;
+      final rect = overviewLensBounds(background, panel);
       if (_panelRect.value != rect) _panelRect.value = rect;
     });
   }
