@@ -21,7 +21,6 @@ void main() {
   vec2 centered = p - uSize * 0.5;
   vec2 halfSize = uSize * 0.5;
   float distanceToEdge = roundedBox(centered, halfSize, uRadius);
-  float gradientStep = 1.0;
   vec2 edgeGradient = vec2(
     roundedBox(centered + vec2(1.0, 0.0), halfSize, uRadius) -
       roundedBox(centered - vec2(1.0, 0.0), halfSize, uRadius),
