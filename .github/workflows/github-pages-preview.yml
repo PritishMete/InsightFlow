@@ -1,0 +1,43 @@
+name: Preview InsightFlow on GitHub Pages
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/flutter_app/**'
+      - '.github/workflows/github-pages-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: insightflow-github-pages-preview
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Install dependencies
+        working-directory: apps/flutter_app
+        run: flutter pub get
+      - name: Build UI preview
+        working-directory: apps/flutter_app
+        run: |
+          flutter build web --release --no-wasm-dry-run --base-href "/InsightFlow/" \
+            --dart-define=INSIGHTFLOW_FIREBASE_WEB_PROJECT_ID=insightflow-5a23d
+          sed -i "s/__INSIGHTFLOW_BUILD_COMMIT__/${GITHUB_SHA}/g" build/web/index.html
+          cp build/web/index.html build/web/404.html
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/flutter_app/build/web
+      - id: deployment
+        uses: actions/deploy-pages@v4
