@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/auth/supabase_auth_service.dart';
 import 'figma_auth_widgets.dart';
+import 'auth_glass_widgets.dart';
 
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
@@ -82,10 +83,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return FigmaAuthFormScaffold(
+    return AuthGlassScaffold(
       title: 'Create account',
-      eyebrow: 'CREATE YOUR ACCOUNT',
-      centerContent: true,
       subtitle: 'Set up your InsightFlow workspace access.',
       children: [
         const FigmaAuthLabel('Full name'),
