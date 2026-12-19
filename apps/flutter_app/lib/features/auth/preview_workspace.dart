@@ -173,7 +173,8 @@ class _OverviewHero extends StatelessWidget {
         child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('WORKSPACE OVERVIEW', style: TextStyle(color: Color(0xFF9CEAD4), fontSize: 12, letterSpacing: 1.5, fontWeight: FontWeight.w700)),
           SizedBox(height: 20),
-          Text('Find the signal.\nMove forward.', style: TextStyle(color: Colors.white, fontSize: 32, height: 1.18, fontWeight: FontWeight.w700)),
+          Text('Find the signal.', style: TextStyle(color: Colors.white, fontSize: 32, height: 1.18, fontWeight: FontWeight.w700)),
+          Text('Move forward.', style: TextStyle(color: Colors.white, fontSize: 32, height: 1.18, fontWeight: FontWeight.w700)),
           SizedBox(height: 16),
           Text('A clearer view of your data starts here.', style: TextStyle(color: Color(0xFFE0EAF4), fontSize: 16, height: 1.5)),
         ]),
