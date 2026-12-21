@@ -23,6 +23,7 @@ import 'figma_auth_widgets.dart';
 import 'company_registration_screen.dart';
 import 'organization_onboarding_screen.dart';
 import 'employee_profile_onboarding_screen.dart';
+import 'employee_invitation_password_setup_screen.dart';
 import 'sign_in_screen.dart';
 import 'excel_auth_gate.dart';
 import '../../core/auth/powerbi_mode.dart';
@@ -81,6 +82,44 @@ class _AuthGateState extends State<AuthGate> {
           key: ValueKey(screen),
           previewOnly: true,
           initialCreateAccount: screen == 'sign-up',
+        );
+      }
+      const previewInvitation = <String, dynamic>{
+        'invitation_id': 'preview-invitation',
+        'workspace_id': 'preview-workspace',
+        'organization_name': 'Example Analytics',
+        'role_id': 'data_analyst',
+        'employee_id': 'PREVIEW-001',
+        'email_delivery_status': 'initiated',
+        'password_setup_at': null,
+      };
+      if (screen == 'onboarding-company') {
+        return CompanyRegistrationScreen(
+          previewOnly: true,
+          onCompleted: () async {},
+        );
+      }
+      if (screen == 'onboarding-invitation') {
+        return OrganizationOnboardingScreen(
+          previewOnly: true,
+          state: const <String, dynamic>{
+            'pending_invitations': [previewInvitation],
+          },
+          onCompleted: () async {},
+        );
+      }
+      if (screen == 'onboarding-password') {
+        return EmployeeInvitationPasswordSetupScreen(
+          previewOnly: true,
+          invitation: previewInvitation,
+          onCompleted: () async {},
+        );
+      }
+      if (screen == 'onboarding-profile') {
+        return EmployeeProfileOnboardingScreen(
+          previewOnly: true,
+          workspaceId: 'preview-workspace',
+          onCompleted: () async {},
         );
       }
       return const PreviewWorkspace();
