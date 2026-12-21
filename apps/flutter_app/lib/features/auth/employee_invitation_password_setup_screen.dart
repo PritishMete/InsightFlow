@@ -16,10 +16,12 @@ class EmployeeInvitationPasswordSetupScreen extends StatefulWidget {
     super.key,
     required this.invitation,
     required this.onCompleted,
+    this.previewOnly = false,
   });
 
   final Map<String, dynamic> invitation;
   final Future<void> Function() onCompleted;
+  final bool previewOnly;
 
   @override
   State<EmployeeInvitationPasswordSetupScreen> createState() =>
@@ -43,6 +45,13 @@ class _EmployeeInvitationPasswordSetupScreenState
   }
 
   Future<void> _complete() async {
+    if (widget.previewOnly) {
+      setState(() {
+        _error = false;
+        _message = 'This is a UI preview. Password setup is disabled here.';
+      });
+      return;
+    }
     if (_busy) return;
     final invitationId =
         widget.invitation['invitation_id']?.toString().trim() ?? '';
@@ -186,6 +195,13 @@ class _EmployeeInvitationPasswordSetupScreenState
       children: [
         const FigmaAuthLabel('INVITATION / SECURE ACCOUNT'),
         const SizedBox(height: 12),
+        if (widget.previewOnly) ...[
+          const FigmaAuthMessage(
+            text: 'UI preview · Password setup is disabled on GitHub Pages.',
+            error: false,
+          ),
+          const SizedBox(height: 12),
+        ],
         FigmaAuthMessage(
           text: "You’re joining $displayOrganization. Your Branch Head assigned the role ${role.replaceAll('_', ' ')}; it cannot be changed on this screen. Your email is verified through Supabase Auth.",
           error: false,
@@ -242,7 +258,7 @@ class _EmployeeInvitationPasswordSetupScreenState
             child: const Text('Back to invitations'),
           ),
         TextButton(
-          onPressed: _busy ? null : InsightFlowSupabaseAuthService.signOut,
+          onPressed: _busy || widget.previewOnly ? null : InsightFlowSupabaseAuthService.signOut,
           child: const Text('Sign out'),
         ),
       ],
