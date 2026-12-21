@@ -13,9 +13,16 @@ import 'figma_auth_widgets.dart';
 import 'auth_glass_widgets.dart';
 
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key, this.requestMagicLink});
+  const SignInScreen({
+    super.key,
+    this.requestMagicLink,
+    this.previewOnly = false,
+    this.initialCreateAccount = false,
+  });
 
   final Future<void> Function(String email)? requestMagicLink;
+  final bool previewOnly;
+  final bool initialCreateAccount;
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
@@ -46,6 +53,8 @@ class _SignInScreenState extends State<SignInScreen> {
   @override
   void initState() {
     super.initState();
+    _showCreateAccount = widget.initialCreateAccount;
+    if (widget.previewOnly) return;
     if (powerBiReport) _rememberDevice = false;
     InsightFlowAuthCaptcha.prewarm();
     if (powerBiStartGoogle) {
@@ -63,6 +72,13 @@ class _SignInScreenState extends State<SignInScreen> {
     _passwordController.dispose();
     _confirmController.dispose();
     super.dispose();
+  }
+
+  void _showPreviewMessage() {
+    setState(() {
+      _error = 'This GitHub Pages screen is a UI preview. Authentication is disabled here.';
+      _messageIsError = false;
+    });
   }
 
   Future<void> _switchMode(bool createAccount) async {
@@ -90,6 +106,10 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   Future<void> _sendMagicLink() async {
+    if (widget.previewOnly) {
+      _showPreviewMessage();
+      return;
+    }
     if (_loading || _transitioning || _showCreateAccount) return;
     FocusManager.instance.primaryFocus?.unfocus();
     final email = _emailController.text.trim();
@@ -137,6 +157,10 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   Future<void> _signIn() async {
+    if (widget.previewOnly) {
+      _showPreviewMessage();
+      return;
+    }
     _retrySignIn = null;
     if (_loading || _showCreateAccount) return;
     if (powerBiReport) InsightFlowDiagnosticTelemetry.reportFailure = null;
@@ -200,6 +224,10 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   Future<void> _openBrowser({required bool google}) async {
+    if (widget.previewOnly) {
+      _showPreviewMessage();
+      return;
+    }
     if (_loading) return;
     final client = http.Client();
     _passwordController.clear();
@@ -243,6 +271,10 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   Future<void> _signInWithGoogle() async {
+    if (widget.previewOnly) {
+      _showPreviewMessage();
+      return;
+    }
     if (powerBiReport) {
       InsightFlowDiagnosticTelemetry.reportFailure = null;
       return _openBrowser(google: true);
@@ -276,6 +308,10 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   Future<void> _signUp() async {
+    if (widget.previewOnly) {
+      _showPreviewMessage();
+      return;
+    }
     _retrySignIn = null;
     if (_loading || !_showCreateAccount) return;
     final name = _nameController.text.trim();
@@ -337,6 +373,10 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   Future<void> _resetPassword() async {
+    if (widget.previewOnly) {
+      _showPreviewMessage();
+      return;
+    }
     _retrySignIn = null;
     if (_loading || _transitioning) return;
     final email = _emailController.text.trim();
@@ -373,6 +413,10 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   Future<void> _resendVerificationEmail() async {
+    if (widget.previewOnly) {
+      _showPreviewMessage();
+      return;
+    }
     final email = _emailController.text.trim();
     if (email.isEmpty) return;
     _retrySignIn = null;
@@ -584,6 +628,13 @@ class _SignInScreenState extends State<SignInScreen> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (widget.previewOnly) ...[
+            const FigmaAuthMessage(
+              text: 'UI preview · Authentication is disabled on GitHub Pages.',
+              error: false,
+            ),
+            const SizedBox(height: 16),
+          ],
           _figmaActionButton(
             label: 'Continue with Google',
             busy: _loading,
@@ -692,6 +743,13 @@ class _SignInScreenState extends State<SignInScreen> {
       key: const ValueKey<String>('sign-up-form'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (widget.previewOnly) ...[
+          const FigmaAuthMessage(
+            text: 'UI preview · Account creation is disabled on GitHub Pages.',
+            error: false,
+          ),
+          const SizedBox(height: 16),
+        ],
         _figmaAuthField(
           controller: _nameController, label: 'Full name', hint: 'Full name',
           textInputAction: TextInputAction.next,
