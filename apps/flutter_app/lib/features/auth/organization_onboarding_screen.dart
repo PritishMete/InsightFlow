@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import '../../core/auth/authenticated_http.dart';
 import '../../core/auth/supabase_auth_service.dart';
 import 'figma_auth_widgets.dart';
+import 'auth_glass_widgets.dart';
 import 'employee_invitation_password_setup_screen.dart';
 
 class OrganizationOnboardingScreen extends StatefulWidget {
@@ -233,12 +234,16 @@ class _OrganizationOnboardingScreenState
             .toList()
         : <Map<String, dynamic>>[];
 
-    return FigmaAuthFormScaffold(
-      title: 'INVITATION / YOUR WORKSPACE',
+    return AuthGlassScaffold(
+      fitViewport: true,
+      advancedMaterial: true,
+      title: 'Review your invitation',
       subtitle: invitations.length > 1
           ? 'Choose the organization invitation you want to accept.'
           : 'Review your invitation and the access assigned by your Branch Head.',
       children: [
+        const FigmaAuthLabel('INVITATION / YOUR WORKSPACE'),
+        const SizedBox(height: 12),
         if (invitations.isNotEmpty)
           for (var index = 0; index < invitations.length; index++) ...[
             if (index > 0) const SizedBox(height: 16),
