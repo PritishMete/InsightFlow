@@ -16,10 +16,12 @@ class OrganizationOnboardingScreen extends StatefulWidget {
     super.key,
     required this.state,
     required this.onCompleted,
+    this.previewOnly = false,
   });
 
   final Map<String, dynamic> state;
   final Future<void> Function() onCompleted;
+  final bool previewOnly;
 
   @override
   State<OrganizationOnboardingScreen> createState() =>
@@ -56,6 +58,7 @@ class _OrganizationOnboardingScreenState
         MaterialPageRoute<void>(
           builder: (routeContext) => EmployeeInvitationPasswordSetupScreen(
             invitation: invitation,
+            previewOnly: widget.previewOnly,
             onCompleted: () async {
               await widget.onCompleted();
               if (routeContext.mounted && navigator.canPop()) {
@@ -92,6 +95,10 @@ class _OrganizationOnboardingScreenState
   }
 
   Future<void> _acceptInvitation(Map<String, dynamic> invitation) async {
+    if (widget.previewOnly) {
+      setState(() => _message = 'This is a UI preview. Invitation acceptance is disabled here.');
+      return;
+    }
     if (_busy) return;
     final workspaceValue = invitation['workspace_id']?.toString().trim() ?? '';
     final workspaceId = workspaceValue.isNotEmpty
@@ -244,6 +251,13 @@ class _OrganizationOnboardingScreenState
       children: [
         const FigmaAuthLabel('INVITATION / YOUR WORKSPACE'),
         const SizedBox(height: 12),
+        if (widget.previewOnly) ...[
+          const FigmaAuthMessage(
+            text: 'UI preview · Joining an organization is disabled on GitHub Pages.',
+            error: false,
+          ),
+          const SizedBox(height: 12),
+        ],
         if (invitations.isNotEmpty)
           for (var index = 0; index < invitations.length; index++) ...[
             if (index > 0) const SizedBox(height: 16),
@@ -260,7 +274,7 @@ class _OrganizationOnboardingScreenState
         ],
         const SizedBox(height: 10),
         TextButton(
-          onPressed: _busy ? null : InsightFlowSupabaseAuthService.signOut,
+          onPressed: _busy || widget.previewOnly ? null : InsightFlowSupabaseAuthService.signOut,
           child: const Text('Sign out'),
         ),
       ],
