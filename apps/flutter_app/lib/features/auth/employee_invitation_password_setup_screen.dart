@@ -188,7 +188,6 @@ class _EmployeeInvitationPasswordSetupScreenState
     final role = widget.invitation['role_id']?.toString() ?? 'data_analyst';
 
     return AuthGlassScaffold(
-      fitViewport: true,
       advancedMaterial: true,
       title: 'Set your password',
       subtitle: 'Create your password to finish joining InsightFlow.',
