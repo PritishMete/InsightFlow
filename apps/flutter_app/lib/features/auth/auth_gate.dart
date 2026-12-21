@@ -75,6 +75,14 @@ class _AuthGateState extends State<AuthGate> {
     // call protected workspace APIs from this unauthenticated preview.
     if (kIsWeb && Uri.base.host == 'pritishmete.github.io' &&
         (Uri.base.path == '/InsightFlow/' || Uri.base.path == '/InsightFlow')) {
+      final screen = Uri.base.queryParameters['screen'];
+      if (screen == 'sign-in' || screen == 'sign-up') {
+        return SignInScreen(
+          key: ValueKey(screen),
+          previewOnly: true,
+          initialCreateAccount: screen == 'sign-up',
+        );
+      }
       return const PreviewWorkspace();
     }
     final redirectError = _redirectErrorDismissed ? null : _redirectErrorMessage();
