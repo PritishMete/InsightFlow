@@ -242,7 +242,6 @@ class _OrganizationOnboardingScreenState
         : <Map<String, dynamic>>[];
 
     return AuthGlassScaffold(
-      fitViewport: true,
       advancedMaterial: true,
       title: 'Review your invitation',
       subtitle: invitations.length > 1
