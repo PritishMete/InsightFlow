@@ -30,9 +30,11 @@ Future<bool> cancelCompanyOnboardingSession({
 class CompanyRegistrationScreen extends StatefulWidget {
   const CompanyRegistrationScreen({
     super.key, required this.onCompleted, this.onCancelled,
+    this.previewOnly = false,
   });
 
   final VoidCallback? onCancelled;
+  final bool previewOnly;
 
   /// Called after the backend confirms registration so AuthGate can resolve
   /// the new membership and role before granting workspace access.
@@ -121,6 +123,7 @@ class _CompanyRegistrationScreenState
       InsightFlowSupabaseAuthService.currentSupabaseUser?.email?.trim();
 
   bool get _emailConfirmed =>
+      widget.previewOnly ||
       InsightFlowSupabaseAuthService.currentSupabaseUser?.emailConfirmedAt !=
       null;
 
@@ -253,6 +256,10 @@ class _CompanyRegistrationScreenState
   }
 
   Future<void> _register() async {
+    if (widget.previewOnly) {
+      _fail('This is a UI preview. Company registration is disabled here.');
+      return;
+    }
     if (_busy) return;
 
     final phone = _phoneE164();
@@ -403,6 +410,10 @@ class _CompanyRegistrationScreenState
   }
 
   Future<void> _startRegistrationGoogleSignIn() async {
+    if (widget.previewOnly) {
+      _fail('This is a UI preview. Company registration is disabled here.');
+      return;
+    }
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -422,6 +433,10 @@ class _CompanyRegistrationScreenState
   }
 
   Future<void> _cancelOnboarding() async {
+    if (widget.previewOnly) {
+      _fail('This is a UI preview. Company registration is disabled here.');
+      return;
+    }
     if (_busy) return;
     FocusManager.instance.primaryFocus?.unfocus();
     final onCancelled = widget.onCancelled;
@@ -775,7 +790,7 @@ class _CompanyRegistrationScreenState
       );
     }
 
-    final authenticated =
+    final authenticated = widget.previewOnly ||
         InsightFlowSupabaseAuthService.currentSupabaseUser != null;
 
     return AuthGlassScaffold(
@@ -789,6 +804,13 @@ class _CompanyRegistrationScreenState
       children: [
         const FigmaAuthLabel('WORKSPACE ONBOARDING'),
         const SizedBox(height: 12),
+        if (widget.previewOnly) ...[
+          const FigmaAuthMessage(
+            text: 'UI preview · Company registration is disabled on GitHub Pages.',
+            error: false,
+          ),
+          const SizedBox(height: 16),
+        ],
         if (!authenticated)
           FigmaAuthButton(
             onTap: _busy ? () {} : _startRegistrationGoogleSignIn,
@@ -857,7 +879,7 @@ class _CompanyRegistrationScreenState
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        _email ?? 'Your verified Supabase account',
+                        widget.previewOnly ? 'Preview account' : (_email ?? 'Your verified Supabase account'),
                         style: const TextStyle(
                           color: FigmaAuthColors.muted,
                           fontSize: 12,
