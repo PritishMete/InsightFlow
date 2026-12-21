@@ -13,6 +13,7 @@ void main() {
     for (final path in [
       'lib/features/auth/company_registration_screen.dart',
       'lib/features/auth/employee_profile_onboarding_screen.dart',
+      'lib/features/auth/employee_invitation_password_setup_screen.dart',
     ]) {
       final screen = source(path);
       expect(screen, contains('AuthGlassScaffold('), reason: path);
@@ -21,7 +22,6 @@ void main() {
     }
     for (final path in [
       'lib/features/auth/organization_onboarding_screen.dart',
-      'lib/features/auth/employee_invitation_password_setup_screen.dart',
     ]) {
       final screen = source(path);
       expect(screen, contains('AuthGlassScaffold('), reason: path);
