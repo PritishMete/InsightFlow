@@ -13,12 +13,19 @@ void main() {
     for (final path in [
       'lib/features/auth/company_registration_screen.dart',
       'lib/features/auth/employee_profile_onboarding_screen.dart',
+    ]) {
+      final screen = source(path);
+      expect(screen, contains('AuthGlassScaffold('), reason: path);
+      expect(screen, contains('fitViewport: true'), reason: path);
+      expect(screen, contains('advancedMaterial: true'), reason: path);
+    }
+    for (final path in [
       'lib/features/auth/organization_onboarding_screen.dart',
       'lib/features/auth/employee_invitation_password_setup_screen.dart',
     ]) {
       final screen = source(path);
       expect(screen, contains('AuthGlassScaffold('), reason: path);
-      expect(screen, contains('fitViewport: true'), reason: path);
+      expect(screen, isNot(contains('fitViewport: true')), reason: path);
       expect(screen, contains('advancedMaterial: true'), reason: path);
     }
     expect(source('lib/features/auth/sign_up_screen.dart'), contains('AuthGlassScaffold('));
