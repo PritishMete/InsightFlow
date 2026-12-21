@@ -10,6 +10,7 @@ import '../../core/auth/supabase_auth_service.dart';
 import '../../core/profile/profile_form_widgets.dart';
 import '../../core/profile/profile_geo_data.dart';
 import 'figma_auth_widgets.dart';
+import 'auth_glass_widgets.dart';
 
 class EmployeeProfileOnboardingScreen extends StatefulWidget {
   const EmployeeProfileOnboardingScreen({
@@ -387,18 +388,24 @@ class _EmployeeProfileOnboardingScreenState
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const FigmaAuthFormScaffold(
+      return const AuthGlassScaffold(
+        fitViewport: true,
+        advancedMaterial: true,
         title: 'EMPLOYEE / PROFILE',
         subtitle: 'Loading your organization profile…',
         children: [Center(child: CupertinoActivityIndicator())],
       );
     }
 
-    return FigmaAuthFormScaffold(
+    return AuthGlassScaffold(
       wideContent: true,
-      title: 'INVITATION / PROFILE',
+      fitViewport: true,
+      advancedMaterial: true,
+      title: 'Complete your profile',
       subtitle: 'Complete your InsightFlow profile to finish joining your team.',
       children: [
+        const FigmaAuthLabel('INVITATION / PROFILE'),
+        const SizedBox(height: 12),
         FigmaAuthMessage(
           text: _email.isEmpty
               ? 'Your authenticated email must already be confirmed.'
