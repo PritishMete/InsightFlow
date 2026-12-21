@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import '../../core/auth/authenticated_http.dart';
 import '../../core/auth/supabase_auth_service.dart';
 import 'figma_auth_widgets.dart';
+import 'auth_glass_widgets.dart';
 
 class EmployeeInvitationPasswordSetupScreen extends StatefulWidget {
   const EmployeeInvitationPasswordSetupScreen({
@@ -177,10 +178,14 @@ class _EmployeeInvitationPasswordSetupScreenState
     final displayOrganization = organization.isEmpty ? 'your organization' : organization;
     final role = widget.invitation['role_id']?.toString() ?? 'data_analyst';
 
-    return FigmaAuthFormScaffold(
-      title: 'INVITATION / SECURE ACCOUNT',
+    return AuthGlassScaffold(
+      fitViewport: true,
+      advancedMaterial: true,
+      title: 'Set your password',
       subtitle: 'Create your password to finish joining InsightFlow.',
       children: [
+        const FigmaAuthLabel('INVITATION / SECURE ACCOUNT'),
+        const SizedBox(height: 12),
         FigmaAuthMessage(
           text: "You’re joining $displayOrganization. Your Branch Head assigned the role ${role.replaceAll('_', ' ')}; it cannot be changed on this screen. Your email is verified through Supabase Auth.",
           error: false,
