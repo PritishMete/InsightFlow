@@ -10,16 +10,19 @@ import '../../core/auth/supabase_auth_service.dart';
 import '../../core/profile/profile_form_widgets.dart';
 import '../../core/profile/profile_geo_data.dart';
 import 'figma_auth_widgets.dart';
+import 'auth_glass_widgets.dart';
 
 class EmployeeProfileOnboardingScreen extends StatefulWidget {
   const EmployeeProfileOnboardingScreen({
     super.key,
     required this.workspaceId,
     required this.onCompleted,
+    this.previewOnly = false,
   });
 
   final String workspaceId;
   final Future<void> Function() onCompleted;
+  final bool previewOnly;
 
   @override
   State<EmployeeProfileOnboardingScreen> createState() =>
@@ -53,7 +56,11 @@ class _EmployeeProfileOnboardingScreenState
   @override
   void initState() {
     super.initState();
-    _load();
+    if (widget.previewOnly) {
+      _loadPreview();
+    } else {
+      _load();
+    }
   }
 
   @override
@@ -69,6 +76,19 @@ class _EmployeeProfileOnboardingScreenState
       controller.dispose();
     }
     super.dispose();
+  }
+
+  Future<void> _loadPreview() async {
+    try {
+      await ProfileGeoData.ensureInitialized();
+      _countries = ProfileGeoData.countryOptions();
+    } catch (_) {
+      _error = true;
+      _message = 'Country and state data could not be initialized.';
+    }
+    _employeeId = 'PREVIEW-001';
+    _email = 'preview@example.com';
+    if (mounted) setState(() => _loading = false);
   }
 
   Future<void> _load() async {
@@ -270,6 +290,10 @@ class _EmployeeProfileOnboardingScreenState
   }
 
   Future<void> _complete() async {
+    if (widget.previewOnly) {
+      _fail('This is a UI preview. Profile submission is disabled here.');
+      return;
+    }
     if (_busy) return;
     if (!_profileValid()) {
       _fail('Complete every required profile field. Address Line 2 is optional.');
@@ -387,18 +411,31 @@ class _EmployeeProfileOnboardingScreenState
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const FigmaAuthFormScaffold(
+      return const AuthGlassScaffold(
+        fitViewport: true,
+        advancedMaterial: true,
         title: 'EMPLOYEE / PROFILE',
         subtitle: 'Loading your organization profile…',
         children: [Center(child: CupertinoActivityIndicator())],
       );
     }
 
-    return FigmaAuthFormScaffold(
+    return AuthGlassScaffold(
       wideContent: true,
-      title: 'INVITATION / PROFILE',
+      fitViewport: true,
+      advancedMaterial: true,
+      title: 'Complete your profile',
       subtitle: 'Complete your InsightFlow profile to finish joining your team.',
       children: [
+        const FigmaAuthLabel('INVITATION / PROFILE'),
+        const SizedBox(height: 12),
+        if (widget.previewOnly) ...[
+          const FigmaAuthMessage(
+            text: 'UI preview · Profile submission is disabled on GitHub Pages.',
+            error: false,
+          ),
+          const SizedBox(height: 12),
+        ],
         FigmaAuthMessage(
           text: _email.isEmpty
               ? 'Your authenticated email must already be confirmed.'
@@ -542,7 +579,7 @@ class _EmployeeProfileOnboardingScreenState
           ),
         const SizedBox(height: 8),
         TextButton(
-          onPressed: _busy ? null : InsightFlowSupabaseAuthService.signOut,
+          onPressed: _busy || widget.previewOnly ? null : InsightFlowSupabaseAuthService.signOut,
           child: const Text('Sign out'),
         ),
       ],

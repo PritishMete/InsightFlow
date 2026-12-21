@@ -1,6 +1,5 @@
-import 'dart:ui';
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'overview_refraction_viewport.dart';
 
 /// Read-only GitHub Pages UI preview. It deliberately has no auth state,
 /// backend requests, mutation controls, or access to private dataset data.
@@ -28,6 +27,7 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
   ];
 
   int _selected = 0;
+  final GlobalKey _heroKey = GlobalKey();
 
   @override
   Widget build(BuildContext context) {
@@ -55,13 +55,18 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
           width: 244,
           child: ColoredBox(color: _surface, child: _navigation()),
         ),
-        Expanded(child: Stack(children: [
-          const Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _OverviewPatternPainter()))),
-          Positioned.fill(child: SingleChildScrollView(
+        Expanded(child: OverviewRefractionViewport(
+          anchorKey: _heroKey,
+          radius: 28,
+          enabled: _selected == 0,
+          background: const IgnorePointer(
+            child: OverviewBackdropPattern(background: _background),
+          ),
+          foreground: SingleChildScrollView(
             padding: EdgeInsets.all(compact ? 20 : 40),
             child: content,
-          )),
-        ])),
+          ),
+        )),
       ]),
     );
   }
@@ -119,7 +124,7 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
           ),
           const SizedBox(height: 28),
           if (_selected == 0) ...[
-            const _OverviewHero(),
+            _OverviewHero(key: _heroKey),
             const SizedBox(height: 24),
             Wrap(spacing: 16, runSpacing: 16, children: const [
               _PreviewCard(title: 'Datasets', value: '—', icon: Icons.table_chart_outlined),
@@ -159,42 +164,31 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
 }
 
 class _OverviewHero extends StatelessWidget {
-  const _OverviewHero();
+  const _OverviewHero({super.key});
+
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(28),
-    child: BackdropFilter(
-      filter: ImageFilter.matrix(Float64List.fromList(const [
-        1.045, 0, 0, 0,
-        0, 1.045, 0, 0,
-        0, 0, 1, 0,
-        -12, -12, 0, 1,
-      ]), filterQuality: FilterQuality.high),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(32),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(colors: [Color(0x333E6384), Color(0x223D3A70), Color(0x33315E63)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-          border: Border.all(color: const Color(0x99C6E6FF), width: 0.8),
-          borderRadius: BorderRadius.circular(28),
-          boxShadow: const [BoxShadow(color: Color(0x3048BBD2), blurRadius: 36, offset: Offset(0, 16))],
-        ),
-        child: Stack(children: [
-          const Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _LensGridPainter()))),
-          const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('WORKSPACE OVERVIEW', style: TextStyle(color: Color(0xFF9CEAD4), fontSize: 12, letterSpacing: 1.5, fontWeight: FontWeight.w700)),
-          SizedBox(height: 20),
-          Text('Find the signal.', style: TextStyle(color: Colors.white, fontSize: 32, height: 1.18, fontWeight: FontWeight.w700)),
-          Text('Move forward.', style: TextStyle(color: Colors.white, fontSize: 32, height: 1.18, fontWeight: FontWeight.w700)),
-          SizedBox(height: 16),
-          Text('A clearer view of your data starts here.', style: TextStyle(color: Color(0xFFE0EAF4), fontSize: 16, height: 1.5)),
-        ]),
-        ]),
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(32),
+    decoration: BoxDecoration(
+      gradient: const LinearGradient(
+        colors: [Color(0x223E6384), Color(0x113D3A70), Color(0x22315E63)],
+        begin: Alignment.topLeft, end: Alignment.bottomRight,
       ),
+      border: Border.all(color: const Color(0x99C6E6FF), width: 0.8),
+      borderRadius: BorderRadius.circular(28),
+      boxShadow: const [BoxShadow(color: Color(0x3048BBD2), blurRadius: 36, offset: Offset(0, 16))],
     ),
+    child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('WORKSPACE OVERVIEW', style: TextStyle(color: Color(0xFF9CEAD4), fontSize: 12, letterSpacing: 1.5, fontWeight: FontWeight.w700)),
+      SizedBox(height: 20),
+      Text('Find the signal.', style: TextStyle(color: Colors.white, fontSize: 32, height: 1.18, fontWeight: FontWeight.w700)),
+      Text('Move forward.', style: TextStyle(color: Colors.white, fontSize: 32, height: 1.18, fontWeight: FontWeight.w700)),
+      SizedBox(height: 16),
+      Text('A clearer view of your data starts here.', style: TextStyle(color: Color(0xFFE0EAF4), fontSize: 16, height: 1.5)),
+    ]),
   );
 }
-
 class _PreviewCard extends StatelessWidget {
   const _PreviewCard({required this.title, required this.value, required this.icon});
   final String title;
@@ -219,56 +213,4 @@ class _PreviewCard extends StatelessWidget {
       Text(title, style: const TextStyle(color: _PreviewWorkspaceState._muted, fontSize: 15)),
     ]),
   );
-}
-class _OverviewPatternPainter extends CustomPainter {
-  const _OverviewPatternPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final grid = Paint()
-      ..color = const Color(0xFF8CA6C8).withValues(alpha: 0.18)
-      ..strokeWidth = 1;
-    const step = 48.0;
-    for (double x = 0; x <= size.width; x += step) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
-    }
-    for (double y = 0; y <= size.height; y += step) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
-    }
-    final rings = Paint()
-      ..color = const Color(0xFF79D9D3).withValues(alpha: 0.32)
-      ..strokeWidth = 1.5
-      ..style = PaintingStyle.stroke;
-    final center = Offset(size.width * 0.76, size.height * 0.48);
-    for (var radius = 90.0; radius <= 450; radius += 56) {
-      canvas.drawCircle(center, radius, rings);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-class _LensGridPainter extends CustomPainter {
-  const _LensGridPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final line = Paint()
-      ..color = const Color(0xFF9EDFE0).withValues(alpha: 0.38)
-      ..strokeWidth = 1
-      ..style = PaintingStyle.stroke;
-    for (double x = -48; x < size.width + 48; x += 48) {
-      final path = Path()..moveTo(x, 0);
-      path.cubicTo(x - 16, size.height * .30, x + 16, size.height * .70, x, size.height);
-      canvas.drawPath(path, line);
-    }
-    for (double y = -48; y < size.height + 48; y += 48) {
-      final path = Path()..moveTo(0, y);
-      path.cubicTo(size.width * .30, y + 14, size.width * .70, y - 14, size.width, y);
-      canvas.drawPath(path, line);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

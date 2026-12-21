@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
@@ -12,6 +13,7 @@ import '../../core/auth/supabase_auth_service.dart';
 import '../../core/navigation/refresh_navigation.dart';
 import 'management_navigation.dart';
 import 'management_overview_skeleton.dart';
+import 'overview_refraction_viewport.dart';
 import 'management_shimmer.dart';
 import '../dashboard/navigation_tabs.dart' show kInsightFlowNavigationGlassSettings;
 import 'managed_dataset_access_workspace.dart';
@@ -108,6 +110,7 @@ class ManagementShell extends StatefulWidget {
 class _ManagementShellState extends State<ManagementShell> {
   // Keep in-flight transfers attached across responsive layout changes.
   final _datasetPanelKey = GlobalKey();
+  final _overviewHeroKey = GlobalKey();
   ManagementSection _section = ManagementSection.overview;
   ManagementSection get section => _section;
   set section(ManagementSection value) {
@@ -5480,11 +5483,14 @@ class _ManagementShellState extends State<ManagementShell> {
           right: 32,
           height: 176,
           child: Container(
+            key: _overviewHeroKey,
             decoration: BoxDecoration(
               gradient: const LinearGradient(
                 begin: Alignment.centerLeft,
                 end: Alignment.centerRight,
-                colors: [Color(0xFF2B1F4A), Color(0xFF141F29)],
+                colors: kIsWeb
+                    ? [Color(0x662B1F4A), Color(0x66141F29)]
+                    : [Color(0xFF2B1F4A), Color(0xFF141F29)],
               ),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: _figmaLine),
@@ -5726,7 +5732,8 @@ class _ManagementShellState extends State<ManagementShell> {
     // Clip overflow at the viewport edge without rounding the navigation chrome.
     return ClipRect(
       child: ColoredBox(
-        color: _figmaBackground,
+        color: kIsWeb && section == ManagementSection.overview
+            ? Colors.transparent : _figmaBackground,
         child: Stack(
           children: [
             _buildFigmaDesktopSidebar(),
@@ -5995,11 +6002,14 @@ class _ManagementShellState extends State<ManagementShell> {
           ),
           const SizedBox(height: 24),
           Container(
+            key: _overviewHeroKey,
             constraints: const BoxConstraints(minHeight: 176),
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                colors: [Color(0xFF2B1F4A), Color(0xFF141F29)],
+                colors: kIsWeb
+                    ? [Color(0x662B1F4A), Color(0x66141F29)]
+                    : [Color(0xFF2B1F4A), Color(0xFF141F29)],
               ),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: _figmaLine),
@@ -6305,35 +6315,40 @@ class _ManagementShellState extends State<ManagementShell> {
         drawer: mobile ? _buildFigmaMobileDrawer() : null,
         drawerScrimColor: Colors.black.withValues(alpha: 0.58),
         body: LiquidGlassScope(
-          child: Stack(
-            children: [
-              const Positioned.fill(
-                child: GlassBackgroundSource(
-                  child: ColoredBox(color: _figmaBackground),
-                ),
-              ),
-              Positioned.fill(
-                child: SafeArea(
-                  child: LayoutBuilder(
-                    builder: (context, viewport) {
-                      if (viewport.maxWidth >= _figmaDesktopBreakpoint &&
-                          viewport.maxHeight >= 640) {
-                        return SizedBox.expand(
-                          key: const ValueKey('management-desktop-viewport'),
-                          child: _buildFigmaDesktopFrame(viewport),
-                        );
-                      }
-                      if (viewport.maxWidth >= _figmaTabletBreakpoint) {
-                        return _buildFigmaTabletViewport(viewport);
-                      }
-                      return _buildFigmaMobileViewport(viewport);
-                    },
+          child: OverviewRefractionViewport(
+            anchorKey: _overviewHeroKey,
+            enabled: kIsWeb && section == ManagementSection.overview &&
+                !_waitingForContent && _contentError == null,
+            background: GlassBackgroundSource(
+              child: kIsWeb && section == ManagementSection.overview
+                  ? const OverviewBackdropPattern(background: _figmaBackground)
+                  : const ColoredBox(color: _figmaBackground),
+            ),
+            foreground: Stack(
+              children: [
+                Positioned.fill(
+                  child: SafeArea(
+                    child: LayoutBuilder(
+                      builder: (context, viewport) {
+                        if (viewport.maxWidth >= _figmaDesktopBreakpoint &&
+                            viewport.maxHeight >= 640) {
+                          return SizedBox.expand(
+                            key: const ValueKey('management-desktop-viewport'),
+                            child: _buildFigmaDesktopFrame(viewport),
+                          );
+                        }
+                        if (viewport.maxWidth >= _figmaTabletBreakpoint) {
+                          return _buildFigmaTabletViewport(viewport);
+                        }
+                        return _buildFigmaMobileViewport(viewport);
+                      },
+                    ),
                   ),
                 ),
-              ),
-              if (_selectedAssignmentProfile != null)
-                _buildAssignmentProfileOverlay(),
-            ],
+                if (_selectedAssignmentProfile != null)
+                  _buildAssignmentProfileOverlay(),
+              ],
+            ),
           ),
         ),
       ),

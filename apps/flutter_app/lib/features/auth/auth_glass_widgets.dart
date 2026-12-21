@@ -70,6 +70,18 @@ class AuthGlassScaffold extends StatelessWidget {
                             : 460,
                       ),
                       child: InsightFlowDialogSurface(
+                        settings: brandedLayout
+                            ? const LiquidGlassSettings(
+                                glassColor: Color(0xC0182C55),
+                                thickness: 32,
+                                blur: 4,
+                                refractiveIndex: 1.15,
+                                lightIntensity: .7,
+                                ambientStrength: .16,
+                                saturation: 1.2,
+                                glowIntensity: .5,
+                              )
+                            : null,
                         padding: EdgeInsets.all(
                           fitViewport
                               ? (narrow ? 14 : 20)
@@ -193,7 +205,16 @@ class AuthGlassScaffold extends StatelessWidget {
                                 fit: StackFit.passthrough,
                                 children: [
                                     cardContents,
-                                    if (advancedMaterial) const Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _AuthLightPainter()))),
+                                    if (advancedMaterial)
+                                      Positioned.fill(
+                                        child: IgnorePointer(
+                                          child: CustomPaint(
+                                            painter: _AuthLightPainter(
+                                              navbarStyle: brandedLayout,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
                                     Positioned.fill(
                                       child: IgnorePointer(
                                         child: AnimatedContainer(
@@ -610,7 +631,9 @@ class AuthGlassMessage extends StatelessWidget {
 /// Auth-only reflected rim and soft directional light. The background remains
 /// visible through the existing LiquidGlassScope material beneath this layer.
 class _AuthLightPainter extends CustomPainter {
-  const _AuthLightPainter();
+  const _AuthLightPainter({this.navbarStyle = false});
+
+  final bool navbarStyle;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -619,7 +642,10 @@ class _AuthLightPainter extends CustomPainter {
       ..shader = RadialGradient(
         center: const Alignment(-.85, -.95),
         radius: 1.2,
-        colors: [Colors.white.withValues(alpha: .12), Colors.transparent],
+        colors: [
+          Colors.white.withValues(alpha: navbarStyle ? .09 : .12),
+          Colors.transparent,
+        ],
       ).createShader(bounds);
     canvas.drawRRect(RRect.fromRectAndRadius(bounds.deflate(1), const Radius.circular(27)), glow);
 
@@ -630,14 +656,17 @@ class _AuthLightPainter extends CustomPainter {
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: [
-          Colors.white.withValues(alpha: .42),
-          Colors.white.withValues(alpha: .07),
-          const Color(0xFF78DEAF).withValues(alpha: .23),
+          Colors.white.withValues(alpha: navbarStyle ? .55 : .42),
+          Colors.white.withValues(alpha: navbarStyle ? .10 : .07),
+          navbarStyle
+              ? const Color(0xFF9ACBFF).withValues(alpha: .38)
+              : const Color(0xFF78DEAF).withValues(alpha: .23),
         ],
       ).createShader(bounds);
     canvas.drawRRect(RRect.fromRectAndRadius(bounds.deflate(1), const Radius.circular(27)), rim);
   }
 
   @override
-  bool shouldRepaint(covariant _AuthLightPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _AuthLightPainter oldDelegate) =>
+      navbarStyle != oldDelegate.navbarStyle;
 }

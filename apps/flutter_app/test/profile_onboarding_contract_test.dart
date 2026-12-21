@@ -5,20 +5,28 @@ import 'package:test/test.dart';
 String source(String path) => File(path).readAsStringSync();
 
 void main() {
-  test('onboarding retains its split-screen viewport layout', () {
-    final scaffold = source('lib/features/auth/figma_auth_widgets.dart');
-    expect(scaffold, contains('auth-right-panel-scroll'));
-    expect(scaffold, contains('auth-compact-scroll'));
-    expect(scaffold, contains('leftPanelWidth = 720'));
-    expect(scaffold, contains('rightPanelWidth = 720'));
+  test('onboarding uses the auth glass shell within the viewport', () {
+    final scaffold = source('lib/features/auth/auth_glass_widgets.dart');
+    expect(scaffold, contains('if (fitViewport)'));
+    expect(scaffold, contains('Expanded('));
+    expect(scaffold, contains('SingleChildScrollView('));
     for (final path in [
       'lib/features/auth/company_registration_screen.dart',
       'lib/features/auth/employee_profile_onboarding_screen.dart',
-      'lib/features/auth/organization_onboarding_screen.dart',
       'lib/features/auth/employee_invitation_password_setup_screen.dart',
     ]) {
-      expect(source(path), contains('FigmaAuthFormScaffold('), reason: path);
-      expect(source(path), isNot(contains('AuthGlassScaffold(')), reason: path);
+      final screen = source(path);
+      expect(screen, contains('AuthGlassScaffold('), reason: path);
+      expect(screen, contains('fitViewport: true'), reason: path);
+      expect(screen, contains('advancedMaterial: true'), reason: path);
+    }
+    for (final path in [
+      'lib/features/auth/organization_onboarding_screen.dart',
+    ]) {
+      final screen = source(path);
+      expect(screen, contains('AuthGlassScaffold('), reason: path);
+      expect(screen, isNot(contains('fitViewport: true')), reason: path);
+      expect(screen, contains('advancedMaterial: true'), reason: path);
     }
     expect(source('lib/features/auth/sign_up_screen.dart'), contains('AuthGlassScaffold('));
   });

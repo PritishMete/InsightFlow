@@ -555,7 +555,7 @@ void main() {
     expect(authGate, isNot(contains('AuthenticatedBrandShell(child: authenticatedChild)')));
     final onboarding = File('lib/features/auth/company_registration_screen.dart')
         .readAsStringSync();
-    expect(onboarding, contains('FigmaAuthFormScaffold('));
+    expect(onboarding, contains('AuthGlassScaffold('));
 
     final brand = File('lib/widgets/insightflow_floating_brand.dart').readAsStringSync();
     expect(brand, contains('thickness: 14'));

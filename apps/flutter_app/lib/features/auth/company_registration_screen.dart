@@ -11,6 +11,7 @@ import '../../core/auth/supabase_auth_service.dart';
 import '../../core/profile/profile_form_widgets.dart';
 import '../../core/profile/profile_geo_data.dart';
 import 'figma_auth_widgets.dart';
+import 'auth_glass_widgets.dart';
 
 /// Never claim that onboarding was cancelled while a local session remains.
 Future<bool> cancelCompanyOnboardingSession({
@@ -29,9 +30,11 @@ Future<bool> cancelCompanyOnboardingSession({
 class CompanyRegistrationScreen extends StatefulWidget {
   const CompanyRegistrationScreen({
     super.key, required this.onCompleted, this.onCancelled,
+    this.previewOnly = false,
   });
 
   final VoidCallback? onCancelled;
+  final bool previewOnly;
 
   /// Called after the backend confirms registration so AuthGate can resolve
   /// the new membership and role before granting workspace access.
@@ -120,6 +123,7 @@ class _CompanyRegistrationScreenState
       InsightFlowSupabaseAuthService.currentSupabaseUser?.email?.trim();
 
   bool get _emailConfirmed =>
+      widget.previewOnly ||
       InsightFlowSupabaseAuthService.currentSupabaseUser?.emailConfirmedAt !=
       null;
 
@@ -252,6 +256,10 @@ class _CompanyRegistrationScreenState
   }
 
   Future<void> _register() async {
+    if (widget.previewOnly) {
+      _fail('This is a UI preview. Company registration is disabled here.');
+      return;
+    }
     if (_busy) return;
 
     final phone = _phoneE164();
@@ -402,6 +410,10 @@ class _CompanyRegistrationScreenState
   }
 
   Future<void> _startRegistrationGoogleSignIn() async {
+    if (widget.previewOnly) {
+      _fail('This is a UI preview. Company registration is disabled here.');
+      return;
+    }
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -421,6 +433,10 @@ class _CompanyRegistrationScreenState
   }
 
   Future<void> _cancelOnboarding() async {
+    if (widget.previewOnly) {
+      _fail('This is a UI preview. Company registration is disabled here.');
+      return;
+    }
     if (_busy) return;
     FocusManager.instance.primaryFocus?.unfocus();
     final onCancelled = widget.onCancelled;
@@ -765,24 +781,36 @@ class _CompanyRegistrationScreenState
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const FigmaAuthFormScaffold(
+      return const AuthGlassScaffold(
+        fitViewport: true,
+        advancedMaterial: true,
         title: 'REGISTER / COMPANY',
         subtitle: 'Loading profile data…',
         children: [Center(child: CupertinoActivityIndicator())],
       );
     }
 
-    final authenticated =
+    final authenticated = widget.previewOnly ||
         InsightFlowSupabaseAuthService.currentSupabaseUser != null;
 
-    return FigmaAuthFormScaffold(
+    return AuthGlassScaffold(
       wideContent: true,
-      eyebrow: 'WORKSPACE ONBOARDING',
+      fitViewport: true,
+      advancedMaterial: true,
       title: 'Register your company',
       subtitle: authenticated
           ? 'Create your InsightFlow workspace and register its first branch.'
           : 'Verify your account to securely set up the workspace.',
       children: [
+        const FigmaAuthLabel('WORKSPACE ONBOARDING'),
+        const SizedBox(height: 12),
+        if (widget.previewOnly) ...[
+          const FigmaAuthMessage(
+            text: 'UI preview · Company registration is disabled on GitHub Pages.',
+            error: false,
+          ),
+          const SizedBox(height: 16),
+        ],
         if (!authenticated)
           FigmaAuthButton(
             onTap: _busy ? () {} : _startRegistrationGoogleSignIn,
@@ -835,7 +863,7 @@ class _CompanyRegistrationScreenState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Icon(CupertinoIcons.checkmark_seal_fill,
-                    color: FigmaAuthColors.violet, size: 19),
+                    color: FigmaAuthColors.primary, size: 19),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -851,7 +879,7 @@ class _CompanyRegistrationScreenState
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        _email ?? 'Your verified Supabase account',
+                        widget.previewOnly ? 'Preview account' : (_email ?? 'Your verified Supabase account'),
                         style: const TextStyle(
                           color: FigmaAuthColors.muted,
                           fontSize: 12,
@@ -898,7 +926,7 @@ class _CompanyRegistrationScreenState
             child: const Row(
               children: [
                 Icon(CupertinoIcons.info_circle,
-                    color: FigmaAuthColors.violet, size: 16),
+                    color: FigmaAuthColors.primary, size: 16),
                 SizedBox(width: 9),
                 Expanded(
                   child: Text(
@@ -931,7 +959,7 @@ class _CompanyRegistrationScreenState
           Row(
             children: [
               const Icon(CupertinoIcons.square_stack_3d_up_fill,
-                  color: FigmaAuthColors.violet, size: 17),
+                  color: FigmaAuthColors.primary, size: 17),
               const SizedBox(width: 8),
               const Expanded(
                 child: Text(
@@ -947,7 +975,7 @@ class _CompanyRegistrationScreenState
               Text(
                 'STEP ${_step + 1} OF 3',
                 style: const TextStyle(
-                  color: FigmaAuthColors.violet,
+                  color: FigmaAuthColors.primary,
                   fontSize: 11,
                   fontWeight: FontWeight.w800,
                                   ),
@@ -966,7 +994,7 @@ class _CompanyRegistrationScreenState
                     height: 3,
                     decoration: BoxDecoration(
                       color: complete || active
-                          ? FigmaAuthColors.violet
+                          ? FigmaAuthColors.primary
                           : Colors.white.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(8),
                     ),
@@ -993,23 +1021,23 @@ class _CompanyRegistrationScreenState
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           color: complete || active
-                              ? FigmaAuthColors.violet.withValues(alpha: 0.16)
+                              ? FigmaAuthColors.primary.withValues(alpha: 0.16)
                               : Colors.white.withValues(alpha: 0.05),
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
                             color: complete || active
-                                ? FigmaAuthColors.violet.withValues(alpha: 0.65)
+                                ? FigmaAuthColors.primary.withValues(alpha: 0.65)
                                 : Colors.white.withValues(alpha: 0.12),
                           ),
                         ),
                         child: complete
                             ? const Icon(CupertinoIcons.check_mark,
-                                color: FigmaAuthColors.violet, size: 12)
+                                color: FigmaAuthColors.primary, size: 12)
                             : Text(
                                 '${index + 1}',
                                 style: TextStyle(
                                   color: active
-                                      ? FigmaAuthColors.violet
+                                      ? FigmaAuthColors.primary
                                       : FigmaAuthColors.muted,
                                   fontSize: 12,
                                   fontWeight: FontWeight.w800,
@@ -1083,13 +1111,13 @@ class _CompanyRegistrationScreenState
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: FigmaAuthColors.violet.withValues(alpha: 0.11),
+              color: FigmaAuthColors.primary.withValues(alpha: 0.11),
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
-                color: FigmaAuthColors.violet.withValues(alpha: 0.28),
+                color: FigmaAuthColors.primary.withValues(alpha: 0.28),
               ),
             ),
-            child: Icon(icons[_step], color: FigmaAuthColors.violet, size: 22),
+            child: Icon(icons[_step], color: FigmaAuthColors.primary, size: 22),
           ),
           const SizedBox(width: 13),
           Expanded(
